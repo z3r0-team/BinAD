@@ -1,4 +1,4 @@
-name: Release BaD (Windows, macOS & Android)
+name: Release BaD (Windows, macOS, Linux CLI & Android)
 
 on:
   push:
@@ -7,9 +7,9 @@ on:
   workflow_dispatch:
     inputs:
       tag:
-        description: "Release tag (e.g. v2.3.0)"
+        description: "Release tag (e.g. v2.4.0)"
         required: true
-        default: "v2.3.0"
+        default: "v2.4.0"
 
 permissions:
   contents: write
@@ -21,7 +21,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        os: [windows-latest, macos-latest]
+        os: [windows-latest, macos-latest, ubuntu-latest]
     steps:
       - uses: actions/checkout@v4
 
@@ -29,12 +29,71 @@ jobs:
 
       - uses: Swatinem/rust-cache@v2
         with:
-          workspaces: src-tauri -> target
           key: test-${{ matrix.os }}
 
-      - name: Run unit tests
-        working-directory: src-tauri
-        run: cargo test --lib -- --nocapture
+      - name: Run workspace unit tests (desktop)
+        if: matrix.os != 'ubuntu-latest'
+        run: cargo test --workspace -- --nocapture
+
+      - name: Run core & CLI unit tests (Linux)
+        if: matrix.os == 'ubuntu-latest'
+        run: cargo test -p bad-core -p bad-cli -- --nocapture
+
+  build-cli-linux:
+    name: Build Linux CLI (x86_64 static + aarch64)
+    needs: test
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: x86_64-unknown-linux-musl,aarch64-unknown-linux-gnu
+
+      - uses: Swatinem/rust-cache@v2
+        with:
+          key: cli-linux
+
+      - name: Install Linux cross-compilation toolchains
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y musl-tools gcc-aarch64-linux-gnu
+
+      - name: Build static Linux x86_64 CLI (musl)
+        env:
+          CC_x86_64_unknown_linux_musl: musl-gcc
+          AR_x86_64_unknown_linux_musl: ar
+          CARGO_TARGET_X86_64_UNKNOWN_LINUX_MUSL_LINKER: musl-gcc
+        run: |
+          cargo build --release -p bad-cli --target x86_64-unknown-linux-musl
+          file target/x86_64-unknown-linux-musl/release/bad
+          target/x86_64-unknown-linux-musl/release/bad --version
+
+      - name: Build Linux aarch64 CLI
+        env:
+          CC_aarch64_unknown_linux_gnu: aarch64-linux-gnu-gcc
+          AR_aarch64_unknown_linux_gnu: aarch64-linux-gnu-ar
+          CARGO_TARGET_AARCH64_UNKNOWN_LINUX_GNU_LINKER: aarch64-linux-gnu-gcc
+        run: |
+          cargo build --release -p bad-cli --target aarch64-unknown-linux-gnu
+          file target/aarch64-unknown-linux-gnu/release/bad
+
+      - name: Package Linux CLI tarballs
+        env:
+          VER: ${{ github.event.inputs.tag || github.ref_name }}
+        run: |
+          CLEAN_VER="${VER#v}"
+          mkdir -p dist-cli-linux
+          tar -C target/x86_64-unknown-linux-musl/release -czf "dist-cli-linux/bad-${CLEAN_VER}-linux-x86_64.tar.gz" bad
+          tar -C target/aarch64-unknown-linux-gnu/release -czf "dist-cli-linux/bad-${CLEAN_VER}-linux-aarch64.tar.gz" bad
+          ls -lh dist-cli-linux/
+
+      - name: Upload Linux CLI artifacts
+        uses: actions/upload-artifact@v4
+        with:
+          name: cli-linux
+          path: dist-cli-linux/*.tar.gz
+          if-no-files-found: error
 
   build-android:
     name: Build Android (Universal APK - arm64 & armv7)
@@ -54,7 +113,6 @@ jobs:
 
       - uses: Swatinem/rust-cache@v2
         with:
-          workspaces: src-tauri -> target
           key: android-universal
 
       - name: Configure Android SDK & NDK
@@ -160,7 +218,7 @@ jobs:
           if-no-files-found: error
 
   build-macos:
-    name: Build macOS (Apple Silicon & Intel DMG)
+    name: Build macOS (DMGs + Universal CLI)
     needs: test
     runs-on: macos-latest
     steps:
@@ -172,7 +230,6 @@ jobs:
 
       - uses: Swatinem/rust-cache@v2
         with:
-          workspaces: src-tauri -> target
           key: macos-universal
 
       - name: Install Tauri CLI v2
@@ -186,22 +243,39 @@ jobs:
       - name: Build macOS Intel DMG (x86_64)
         run: tauri build --target x86_64-apple-darwin --bundles dmg
 
-      - name: Stage macOS DMG artifacts
+      - name: Build macOS Universal bad CLI (arm64 + x86_64)
         run: |
+          cargo build --release -p bad-cli --target aarch64-apple-darwin
+          cargo build --release -p bad-cli --target x86_64-apple-darwin
+          mkdir -p /tmp/bad-macos-cli
+          lipo -create \
+            target/aarch64-apple-darwin/release/bad \
+            target/x86_64-apple-darwin/release/bad \
+            -output /tmp/bad-macos-cli/bad
+          chmod +x /tmp/bad-macos-cli/bad
+          file /tmp/bad-macos-cli/bad
+          /tmp/bad-macos-cli/bad --version
+
+      - name: Stage macOS DMGs and Universal CLI tarball
+        env:
+          VER: ${{ github.event.inputs.tag || github.ref_name }}
+        run: |
+          CLEAN_VER="${VER#v}"
           mkdir -p dist-macos
-          cp src-tauri/target/aarch64-apple-darwin/release/bundle/dmg/*.dmg dist-macos/
-          cp src-tauri/target/x86_64-apple-darwin/release/bundle/dmg/*.dmg dist-macos/
+          find target src-tauri/target -path "*/aarch64-apple-darwin/release/bundle/dmg/*.dmg" -exec cp {} dist-macos/ \; 2>/dev/null || true
+          find target src-tauri/target -path "*/x86_64-apple-darwin/release/bundle/dmg/*.dmg" -exec cp {} dist-macos/ \; 2>/dev/null || true
+          tar -C /tmp/bad-macos-cli -czf "dist-macos/bad-${CLEAN_VER}-macos-universal.tar.gz" bad
           ls -lh dist-macos/
 
-      - name: Upload macOS DMG artifacts
+      - name: Upload macOS artifacts
         uses: actions/upload-artifact@v4
         with:
-          name: macos-dmgs
-          path: dist-macos/*.dmg
+          name: macos-dist
+          path: dist-macos/*
           if-no-files-found: error
 
   build-windows:
-    name: Build Windows (x64 MSI)
+    name: Build Windows (x64 MSI with bundled bad CLI)
     needs: test
     runs-on: windows-latest
     steps:
@@ -211,7 +285,6 @@ jobs:
 
       - uses: Swatinem/rust-cache@v2
         with:
-          workspaces: src-tauri -> target
           key: windows-x64
 
       - name: Install Tauri CLI v2
@@ -220,9 +293,13 @@ jobs:
           npm install -g @tauri-apps/cli@2
           tauri --version
 
-      - name: Bundle MSVC CRT runtime DLLs
+      - name: Build bad CLI and bundle with MSVC CRT DLLs for MSI
         shell: pwsh
         run: |
+          cargo build --release -p bad-cli
+          .\target\release\bad.exe --version
+          Copy-Item -LiteralPath 'target\release\bad.exe' -Destination 'src-tauri\redist\bad.exe' -Force
+
           foreach ($dll in @('vcruntime140.dll', 'vcruntime140_1.dll', 'msvcp140.dll')) {
             $src = Join-Path "$env:SystemRoot\System32" $dll
             if (Test-Path $src) {
@@ -235,11 +312,17 @@ jobs:
         shell: pwsh
         run: tauri build --bundles msi
 
-      - name: Stage Windows artifacts
+      - name: Stage Windows MSI artifacts
         shell: pwsh
         run: |
           New-Item -ItemType Directory -Path 'dist-win' -Force | Out-Null
-          Copy-Item 'src-tauri\target\release\bundle\msi\*.msi' 'dist-win\' -Force
+          $msis = Get-ChildItem -Path @('target\release\bundle\msi', 'src-tauri\target\release\bundle\msi') -Filter '*.msi' -ErrorAction SilentlyContinue
+          if (-not $msis) {
+            throw "No MSI file found after tauri build"
+          }
+          foreach ($m in $msis) {
+            Copy-Item -LiteralPath $m.FullName -Destination 'dist-win\' -Force
+          }
           Copy-Item -LiteralPath 'src-tauri\redist\Uninstall BaD.cmd' 'dist-win\' -Force
           Get-ChildItem 'dist-win'
 
@@ -252,7 +335,7 @@ jobs:
 
   publish-release:
     name: Publish GitHub Release
-    needs: [build-android, build-macos, build-windows]
+    needs: [build-android, build-cli-linux, build-macos, build-windows]
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
@@ -275,25 +358,37 @@ jobs:
           TAG: ${{ github.event.inputs.tag || github.ref_name }}
         run: |
           cat << 'EOF' > /tmp/release_notes.md
-          ## BaD (Batch Audio Downloader) — Windows, macOS & Android
+          ## BaD (Batch Audio Downloader) — Desktop, Mobile & Universal `bad` CLI
 
-          Native Rust + Tauri v2 audio downloader for **YouTube**, **SoundCloud**, and **Bandcamp**, available for **Windows 10/11 (x64)**, **macOS 11+ (Apple Silicon & Intel)**, and **Android (Universal `arm64-v8a` + `armeabi-v7a`)**.
+          Native Rust audio downloader and processor for **YouTube**, **SoundCloud**, and **Bandcamp** with zero runtime dependencies (no `yt-dlp`, `ffmpeg`, Python, or Node.js).
 
           ### Downloads
-          - **Windows 10 / 11 (x64):** `BaD_*_x64_en-US.msi` (+ `Uninstall BaD.cmd`)
+
+          #### Desktop & Mobile Apps
+          - **Windows 10 / 11 (x64):** `BaD_*_x64_en-US.msi` (+ `Uninstall BaD.cmd`) *(also installs `bad.exe` CLI into `C:\Program Files\BaD\`)*
           - **macOS Apple Silicon (M1–M4):** `BaD_*_aarch64.dmg`
           - **macOS Intel (x86_64):** `BaD_*_x64.dmg`
-          - **Android 7+ (Universal arm64 + armv7):** `BaD_*_universal.apk`
+          - **Android 7+ (Universal `arm64-v8a` + `armeabi-v7a`):** `BaD_*_universal.apk`
 
-          > **Android Note:** Downloaded audio files and error logs are saved automatically to `Download/BaD/downloaded/<platform>/` and `Download/BaD/not_downloaded/<platform>/` via Android MediaStore (no invasive storage permissions required on Android 10–15). Enable *Install unknown apps* when installing the `.apk`.
+          #### Standalone `bad` CLI (macOS & Linux)
+          - **macOS Universal (Apple Silicon + Intel):** `bad-*-macos-universal.tar.gz`
+          - **Linux x86_64 (static musl):** `bad-*-linux-x86_64.tar.gz`
+          - **Linux ARM64 (`aarch64`):** `bad-*-linux-aarch64.tar.gz`
+
+          > **CLI Quick Install (macOS / Linux):**
+          > ```bash
+          > tar -xzf bad-*-*.tar.gz
+          > sudo install -m 755 bad /usr/local/bin/bad
+          > bad --help
+          > ```
+          >
+          > **Android Note:** Downloaded tracks and error logs export automatically to `Download/BaD/downloaded/<platform>/` and `Download/BaD/not_downloaded/<platform>/` via Android `MediaStore`. Enable *Install unknown apps* when installing the `.apk`.
           >
           > **macOS Gatekeeper Note:** After dragging `BaD.app` to Applications, if macOS warns about an unidentified developer, run `xattr -cr /Applications/BaD.app` once in Terminal.
 
-          ### Highlights
-          - Full **Android Universal APK** (`arm64-v8a` + `armeabi-v7a`) with native `MediaStore.Downloads` export to `Download/BaD/`, Android Share Sheet integration, touch-friendly 96-bar waveform scrubbing & Clip Studio, and safe-area edge-to-edge mobile layout.
-          - Native **Windows** Acrylic & **macOS** `NSVisualEffectMaterial` frosted glass with `Clear` / `Balanced` / `Solid` opacity and live OS theme sync.
-          - Outputs: `WAV` (16-bit TPDF dither + RIFF `LIST/INFO`), `MP3 128k` (direct pass-through when source is 128k MP3), `MP3 320k` (ID3v2.3 + cover art), and `OGG` (`METADATA_BLOCK_PICTURE`).
-          - Built-in DSP: AVX2 SIMD (x86_64) + scalar ARM, ITU-R BS.1770-4 / EBU R128 (`-14.0 LUFS`, `-1.0 dBTP`), silence trimmer, `rubato` FFT resampler (`44.1 / 48 kHz`), floating 96-bar HiDPI waveform dock, and interactive Clip & Export studio.
+          ### What's New in `v2.4.0`
+          - **Universal `bad` CLI (`crates/bad-cli`):** Scriptable, `yt-dlp`-style native CLI powered by the shared `bad-core` engine. Supports direct URLs, batch files & stdin piping (`-a -`), concurrent downloads (`-j 1..8`), machine-readable `--jsonl` / `--json` / `--print-path` output, metadata probing (`bad info --json`), URL sanitization/classification (`bad detect`), offline local conversion (`bad convert`), timestamp clipping (`bad clip --start --end`), and shell completions (`bad completions bash|zsh|fish|powershell`).
+          - **Cargo Workspace Refactor (`crates/bad-core`):** Shared Rust extraction, memory-first transport, SIMD/EBU R128 DSP, `rubato` FFT resampler, and encoders power the Windows, macOS, Android, and CLI targets from a single codebase.
 
           ### SHA-256 Checksums
           ```text

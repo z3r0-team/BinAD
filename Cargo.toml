@@ -1,0 +1,13 @@
+[workspace]
+resolver = "2"
+members = [
+    "crates/bad-core",
+    "crates/bad-cli",
+    "src-tauri",
+]
+
+[profile.release]
+codegen-units = 1
+lto = true
+opt-level = 3
+strip = true

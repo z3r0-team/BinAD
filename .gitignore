@@ -5,8 +5,9 @@
 **/*.rs.bk
 *.pdb
 
-# Bundled Microsoft CRT binaries (local packaging only)
+# Bundled runtime binaries (local/CI packaging only)
 /src-tauri/redist/*.dll
+/src-tauri/redist/*.exe
 
 # OS & editor files
 .DS_Store

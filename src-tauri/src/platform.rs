@@ -1,6 +1,6 @@
 use std::path::Path;
 
-use crate::models::GlassMode;
+use bad_core::models::GlassMode;
 
 #[cfg(target_os = "windows")]
 pub fn apply_rounded_corners(win: &tauri::WebviewWindow) {

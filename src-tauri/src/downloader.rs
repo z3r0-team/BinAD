@@ -10,14 +10,16 @@ use tauri::{AppHandle, Emitter};
 use tokio::sync::{Mutex, Semaphore};
 use tokio_util::sync::CancellationToken;
 
-use crate::bandcamp;
-use crate::models::{AppSettings, AudioFormat, DownloadJob, JobStatus, Platform, ProgressUpdate};
-use crate::soundcloud;
-use crate::storage::{
+use bad_core::bandcamp;
+use bad_core::models::{
+    AppSettings, AudioFormat, DownloadJob, JobStatus, Platform, ProgressUpdate,
+};
+use bad_core::soundcloud;
+use bad_core::storage::{
     downloaded_dir_for, load_history, load_settings, save_history,
     sweep_stale_temp_and_part_files, write_error_log,
 };
-use crate::youtube;
+use bad_core::youtube;
 
 pub struct AppState {
     pub jobs: Arc<Mutex<Vec<DownloadJob>>>,

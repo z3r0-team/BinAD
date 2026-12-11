@@ -1,19 +1,8 @@
-mod artwork;
-mod audio;
-mod bandcamp;
-mod detector;
 mod downloader;
-mod dsp;
-mod models;
-mod net;
 mod platform;
-mod soundcloud;
-mod storage;
-mod youtube;
 
 use base64::Engine as _;
 use chrono::Local;
-use id3::TagLike;
 use std::io::{Read, Seek, SeekFrom};
 use std::path::{Path, PathBuf};
 #[cfg(not(any(target_os = "android", target_os = "ios")))]
@@ -26,19 +15,21 @@ use tauri::{AppHandle, Emitter, Manager, State};
 use tokio_util::sync::CancellationToken;
 use uuid::Uuid;
 
-use crate::audio::{transcode_input_streaming, AudioInput, TrackMetadata, TranscodeOptions};
-use crate::detector::{clean_url, detect_platform, fetch_link_preview, parse_batch_input};
-use crate::downloader::{spawn_download_job, sync_taskbar_progress, AppState};
-use crate::models::{
+use bad_core::audio::{transcode_input_streaming, AudioInput, TranscodeOptions};
+use bad_core::detector::{clean_url, detect_platform, fetch_link_preview, parse_batch_input};
+#[cfg(not(any(target_os = "android", target_os = "ios")))]
+use bad_core::models::ThemeMode;
+use bad_core::models::{
     AppSettings, ClipExportRequest, DetectedLink, DownloadJob, DuplicateMode, GlassMode, JobStatus,
     LinkPreview, Platform, QueueRequest, ReconvertRequest, SampleRateMode,
 };
-#[cfg(not(any(target_os = "android", target_os = "ios")))]
-use crate::models::ThemeMode;
-use crate::storage::{
+use bad_core::read_local_metadata;
+use bad_core::storage::{
     init_app_paths, load_settings, resolve_output_file, save_history, save_settings,
     sweep_stale_temp_and_part_files,
 };
+use bad_core::{soundcloud, youtube};
+use crate::downloader::{spawn_download_job, sync_taskbar_progress, AppState};
 
 #[tauri::command]
 async fn detect_links(state: State<'_, AppState>, input: String) -> Result<Vec<DetectedLink>, String> {
@@ -294,56 +285,6 @@ async fn clear_finished(state: State<'_, AppState>) -> Result<Vec<DownloadJob>, 
     });
     save_history(&list);
     Ok(list.clone())
-}
-
-fn read_local_metadata(source_path: &Path, fallback_title: Option<&str>) -> TrackMetadata {
-    let mut meta = TrackMetadata {
-        title: fallback_title.map(|s| s.to_string()).or_else(|| {
-            source_path
-                .file_stem()
-                .map(|s| s.to_string_lossy().to_string())
-        }),
-        artist: None,
-        album: None,
-        year: None,
-        artwork: None,
-    };
-
-    if let Ok(tag) = id3::Tag::read_from_path(source_path) {
-        if let Some(t) = tag.title() {
-            meta.title = Some(t.to_string());
-        }
-        if let Some(a) = tag.artist() {
-            meta.artist = Some(a.to_string());
-        }
-        if let Some(al) = tag.album() {
-            meta.album = Some(al.to_string());
-        }
-        if let Some(y) = tag.year() {
-            meta.year = Some(y.to_string());
-        }
-        if let Some(pic) = tag.pictures().next() {
-            if let Ok(img) = image::load_from_memory(&pic.data) {
-                let mut jpeg_bytes = Vec::new();
-                if img
-                    .write_to(
-                        &mut std::io::Cursor::new(&mut jpeg_bytes),
-                        image::ImageFormat::Jpeg,
-                    )
-                    .is_ok()
-                {
-                    meta.artwork = Some(crate::artwork::ProcessedArtwork {
-                        jpeg_bytes,
-                        width: img.width(),
-                        height: img.height(),
-                        ambient_rgb: [120, 128, 140],
-                    });
-                }
-            }
-        }
-    }
-
-    meta
 }
 
 fn infer_platform_from_path(path: &Path) -> Platform {
@@ -738,7 +679,7 @@ fn format_bug_report(job: DownloadJob) -> String {
 
     let trimmed_err: String = error_text.chars().take(900).collect();
     format!(
-        "BaD v2.3.0\nplatform: {}\nformat: {}\nurl: {}\n```\n{}\n```",
+        "BaD v2.4.0\nplatform: {}\nformat: {}\nurl: {}\n```\n{}\n```",
         job.platform.folder_name(),
         job.format.display_label().to_ascii_lowercase(),
         job.url,
@@ -1080,8 +1021,9 @@ pub fn run() {
 #[cfg(test)]
 mod e2e_tests {
     use super::*;
-    use crate::models::{AudioFormat, DuplicateMode, FilenameTemplate, Platform, ProgressUpdate};
-    use crate::storage::{downloaded_dir_for, write_error_log};
+    use bad_core::bandcamp;
+    use bad_core::models::{AudioFormat, DuplicateMode, FilenameTemplate, Platform, ProgressUpdate};
+    use bad_core::storage::{downloaded_dir_for, write_error_log};
     use std::sync::Arc;
     use tokio::sync::Semaphore;
     use tokio_util::sync::CancellationToken;
