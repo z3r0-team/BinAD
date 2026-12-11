@@ -15,7 +15,7 @@ Standalone Rust + Tauri v2 desktop audio downloader for YouTube, SoundCloud, and
 [![Rust](https://img.shields.io/badge/rust-2021-dea584?style=flat-square&logo=rust&logoColor=white)](https://www.rust-lang.org/)
 [![License](https://img.shields.io/github/license/z3r0-team/BinAD?style=flat-square)](LICENSE)
 
-[Download MSI (v2.1.0)](https://github.com/z3r0-team/BinAD/releases/latest) &nbsp;&middot;&nbsp; [Interface](#interface) &nbsp;&middot;&nbsp; [Architecture](#architecture) &nbsp;&middot;&nbsp; [Build from Source](#build-from-source) &nbsp;&middot;&nbsp; [Credits](#credits--attribution)
+[Download MSI (v2.1.0)](https://github.com/z3r0-team/BinAD/releases/latest) &nbsp;&middot;&nbsp; [Visual Walkthrough](#interface--visual-walkthrough) &nbsp;&middot;&nbsp; [Architecture](#architecture) &nbsp;&middot;&nbsp; [Build from Source](#build-from-source) &nbsp;&middot;&nbsp; [Credits](#credits--attribution)
 
 </div>
 
@@ -31,20 +31,41 @@ The extractor behavior and protocol workflows in this project originate from **[
 
 ---
 
-## Interface
+## Interface & Visual Walkthrough
+
+### 1. Multi-Platform Batch Detection, oEmbed Preview & Duplicate Guard
+Paste one or multiple URLs (or drop a `.txt` / `.csv` / `.m3u` file). Tracking parameters are stripped automatically, platform counts and instant oEmbed metadata previews appear below the composer, and previously downloaded links are flagged before starting.
 
 <p align="center">
-  <img src="docs/assets/preview-light.png" alt="BinAD Light Mode — Batch Queue and Floating 96-Bar Waveform Player" width="880" />
-  <br />
-  <sub><strong>Light Acrylic Glass</strong> — batch download progress, loudness metadata, and floating 96-bar HiDPI canvas waveform dock.</sub>
+  <img src="docs/assets/preview-batch-preview.png" alt="Multi-Platform Batch Detection, oEmbed Preview, and Duplicate Guard" width="880" />
 </p>
 
-<br />
+### 2. Live Batch Queue & Floating 96-Bar Waveform Player (Light Acrylic)
+Track real-time aggregate throughput (`MB/s` and ETA) across concurrent jobs, inspect loudness readouts (`LUFS`), and play or scrub any completed file directly in the floating HiDPI `<canvas>` waveform dock via the local HTTP `206` Range protocol.
 
 <p align="center">
-  <img src="docs/assets/preview-dark.png" alt="BinAD Dark Mode — Interactive Waveform Clip & Export Studio" width="880" />
-  <br />
-  <sub><strong>Dark Acrylic Glass</strong> — interactive Clip &amp; Export Studio with draggable Start/End waveform trim handles.</sub>
+  <img src="docs/assets/preview-light.png" alt="Live Batch Queue and Floating 96-Bar Waveform Player Dock" width="880" />
+</p>
+
+### 3. Interactive Clip & Export Studio (Dark Acrylic)
+Toggle the scissors control on the player dock to reveal draggable Start/End trim handles directly over the 96-bar waveform, preview the segment, and export a trimmed clip to `WAV`, `MP3 128k`, `MP3 320k`, or `OGG` without touching the original file.
+
+<p align="center">
+  <img src="docs/assets/preview-dark.png" alt="Dark Acrylic Mode with Interactive Clip and Export Studio" width="880" />
+</p>
+
+### 4. Album Tracklist Drawer & Frosted Context Menu
+Expand downloaded albums or playlists to play and reveal individual tracks. Right-click any item to copy the real audio file (`CF_HDROP` — paste directly with `Ctrl+V` into Discord, Explorer, or DAWs), re-convert locally between formats without re-downloading, or copy the source link.
+
+<p align="center">
+  <img src="docs/assets/preview-tracklist-menu.png" alt="Expandable Album Tracklist Drawer and Custom Right-Click Context Menu" width="880" />
+</p>
+
+### 5. Preferences — Glass Opacity, Appearance & Studio Audio DSP
+Switch Acrylic translucency (`Clear` / `Balanced` / `Solid`), sync OS light/dark appearance live, tune parallel workers (`1–4`), pick target sample rate (`Original` / `44.1 kHz` / `48 kHz`), and enable ITU-R BS.1770-4 loudness normalization (`-14 LUFS`, `-1 dBTP`), silence trimming, clipboard watch, or tray minimize.
+
+<p align="center">
+  <img src="docs/assets/preview-preferences.png" alt="Preferences Popover — Glass Opacity, Appearance, and Audio DSP Controls" width="880" />
 </p>
 
 ---
