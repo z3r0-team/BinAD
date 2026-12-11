@@ -43,9 +43,6 @@ pub fn apply_immersive_dark_mode(win: &tauri::WebviewWindow, dark: bool) {
     }
 }
 
-#[cfg(not(target_os = "windows"))]
-pub fn apply_immersive_dark_mode(_win: &tauri::WebviewWindow, _dark: bool) {}
-
 #[cfg(target_os = "windows")]
 pub fn apply_window_appearance(win: &tauri::WebviewWindow, dark: bool, glass_mode: GlassMode) {
     let tint: (u8, u8, u8, u8) = match (glass_mode, dark) {
@@ -65,11 +62,42 @@ pub fn apply_window_appearance(win: &tauri::WebviewWindow, dark: bool, glass_mod
     apply_rounded_corners(win);
 }
 
-#[cfg(not(target_os = "windows"))]
+#[cfg(target_os = "macos")]
+pub fn apply_window_appearance(win: &tauri::WebviewWindow, dark: bool, glass_mode: GlassMode) {
+    use tauri::Theme;
+    use window_vibrancy::{
+        apply_vibrancy, clear_vibrancy, NSVisualEffectMaterial, NSVisualEffectState,
+    };
+
+    let _ = win.set_theme(Some(if dark { Theme::Dark } else { Theme::Light }));
+    let _ = clear_vibrancy(win);
+
+    match glass_mode {
+        GlassMode::Clear => {
+            let _ = apply_vibrancy(
+                win,
+                NSVisualEffectMaterial::HudWindow,
+                Some(NSVisualEffectState::Active),
+                Some(12.0),
+            );
+        }
+        GlassMode::Balanced => {
+            let _ = apply_vibrancy(
+                win,
+                NSVisualEffectMaterial::UnderWindowBackground,
+                Some(NSVisualEffectState::Active),
+                Some(12.0),
+            );
+        }
+        GlassMode::Solid => {}
+    }
+}
+
+#[cfg(not(any(target_os = "windows", target_os = "macos")))]
 pub fn apply_window_appearance(_win: &tauri::WebviewWindow, _dark: bool, _glass_mode: GlassMode) {}
 
-/// Places a real OS file reference (`CF_HDROP`) onto the Windows clipboard so the user can
-/// press Ctrl+V directly in Discord, WhatsApp, Explorer, FL Studio, Ableton, or Premiere.
+/// Copies an OS file reference onto the system clipboard so the user can press Ctrl+V / Cmd+V
+/// directly into Discord, Explorer/Finder, or a DAW.
 #[cfg(target_os = "windows")]
 pub fn copy_file_to_clipboard(path: &Path) -> Result<(), String> {
     use std::ffi::OsStr;
@@ -94,8 +122,8 @@ pub fn copy_file_to_clipboard(path: &Path) -> Result<(), String> {
     let clean_str = raw_str.strip_prefix(r"\\?\").unwrap_or(&raw_str);
 
     let mut wide: Vec<u16> = OsStr::new(clean_str).encode_wide().collect();
-    wide.push(0); // end of first filename
-    wide.push(0); // end of file list (double null)
+    wide.push(0);
+    wide.push(0);
 
     let header_size = std::mem::size_of::<DROPFILES>();
     let bytes_len = wide.len() * std::mem::size_of::<u16>();
@@ -158,7 +186,29 @@ pub fn copy_file_to_clipboard(path: &Path) -> Result<(), String> {
     Ok(())
 }
 
-#[cfg(not(target_os = "windows"))]
+#[cfg(target_os = "macos")]
+pub fn copy_file_to_clipboard(path: &Path) -> Result<(), String> {
+    if !path.exists() {
+        return Err(format!("File not found: {}", path.display()));
+    }
+    let abs = std::fs::canonicalize(path).unwrap_or_else(|_| path.to_path_buf());
+    let escaped = abs
+        .to_string_lossy()
+        .replace('\\', "\\\\")
+        .replace('"', "\\\"");
+    let script = format!("set the clipboard to (POSIX file \"{}\")", escaped);
+    let status = std::process::Command::new("osascript")
+        .args(["-e", &script])
+        .status()
+        .map_err(|e| format!("Failed invoking osascript: {}", e))?;
+    if status.success() {
+        Ok(())
+    } else {
+        Err("Failed writing file to macOS clipboard".to_string())
+    }
+}
+
+#[cfg(not(any(target_os = "windows", target_os = "macos")))]
 pub fn copy_file_to_clipboard(_path: &Path) -> Result<(), String> {
-    Err("File clipboard copy is not configured on this OS yet".to_string())
+    Err("File clipboard copy is not supported on this platform".to_string())
 }

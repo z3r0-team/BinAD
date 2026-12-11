@@ -6,6 +6,9 @@
 
   const SUPPORT_URL = "https://sociabuzz.com/biinyourbae/tribe";
   const DISCORD_HANDLE = "@biinyourbae";
+  const IS_MAC = /Macintosh|Mac OS X/i.test(navigator.userAgent);
+  const MOD_KEY = IS_MAC ? "Cmd" : "Ctrl";
+  const FILE_MANAGER = IS_MAC ? "Finder" : "Explorer";
 
   const state = {
     settings: {
@@ -132,11 +135,23 @@
   const btnExportClip = document.getElementById("btn-export-clip");
 
   // Window control elements
+  const winControls = document.getElementById("win-controls");
+  const winSep = document.getElementById("win-sep");
   const winMin = document.getElementById("win-min");
   const winMax = document.getElementById("win-max");
   const winClose = document.getElementById("win-close");
+  const macControls = document.getElementById("mac-controls");
+  const macClose = document.getElementById("mac-close");
+  const macMin = document.getElementById("mac-min");
+  const macMax = document.getElementById("mac-max");
   const iconMax = document.getElementById("icon-max");
   const iconRestore = document.getElementById("icon-restore");
+
+  // Extra UI triggers
+  const btnDontTouch = document.getElementById("btn-dont-touch");
+  const sfxAudio = document.getElementById("sfx-audio");
+  const secretModal = document.getElementById("secret-modal");
+  const btnSecretClose = document.getElementById("btn-secret-close");
 
   // Settings controls
   const optNormalize = document.getElementById("opt-normalize");
@@ -240,10 +255,11 @@
 
   // Formatters
   function shortenPath(fullPath) {
-    if (!fullPath) return "Documents\\B(IN)ATCH";
+    const sep = IS_MAC ? "/" : "\\";
+    if (!fullPath) return `Documents${sep}BaD`;
     const parts = fullPath.split(/[\\/]+/).filter(Boolean);
     if (parts.length <= 2) return fullPath;
-    return parts.slice(-2).join("\\");
+    return parts.slice(-2).join(sep);
   }
 
   function formatLabel(fmt) {
@@ -303,7 +319,10 @@
   }
 
   function audioPreviewUrl(filePath) {
-    return `http://binatch-audio.localhost/${toBase64UrlUtf8(filePath)}`;
+    const encoded = toBase64UrlUtf8(filePath);
+    return IS_MAC
+      ? `bad-audio://localhost/${encoded}`
+      : `http://bad-audio.localhost/${encoded}`;
   }
 
   function escapeHtml(str) {
@@ -377,6 +396,18 @@
   let detectSeq = 0;
   let previewTimer = null;
 
+  function isSecretKeyword(raw) {
+    return raw.trim().toLowerCase() === "sora";
+  }
+
+  function openSecretModal() {
+    secretModal.classList.remove("hidden");
+  }
+
+  function closeSecretModal() {
+    secretModal.classList.add("hidden");
+  }
+
   async function analyzeInput() {
     const raw = urlInput.value;
     btnClearInput.classList.toggle("hidden", raw.trim().length === 0);
@@ -386,6 +417,16 @@
       state.detectedLinks = [];
       renderDetected();
       renderLinkPreviews([]);
+      return;
+    }
+
+    if (isSecretKeyword(raw)) {
+      state.detectedLinks = [];
+      detectedStrip.classList.add("hidden");
+      detectedStrip.innerHTML = "";
+      renderLinkPreviews([]);
+      btnDownload.disabled = false;
+      btnDownloadLabel.textContent = "Download";
       return;
     }
 
@@ -915,8 +956,8 @@
     if (!("mediaSession" in navigator) || !item) return;
     try {
       navigator.mediaSession.metadata = new MediaMetadata({
-        title: item.title || "B(IN)ATCH Audio",
-        artist: item.subtitle || "B(IN)ATCH AUDIO DOWNLOADER",
+        title: item.title || "BaD Audio",
+        artist: item.subtitle || "BaD — Batch Audio Downloader",
         artwork: item.artworkUrl ? [{ src: item.artworkUrl, sizes: "512x512", type: "image/jpeg" }] : [],
       });
       navigator.mediaSession.setActionHandler("play", () => toggleDockPlay());
@@ -1428,13 +1469,13 @@
         <svg class="ico ico-sm"><use href="#ph-play-fill"/></svg><span>Play / Pause</span>
       </button>`);
       items.push(`<button type="button" class="ctx-item" data-ctx="copy-file">
-        <svg class="ico ico-sm"><use href="#ph-file-audio"/></svg><span>Copy Audio File (Ctrl+V)</span>
+        <svg class="ico ico-sm"><use href="#ph-file-audio"/></svg><span>Copy Audio File (${MOD_KEY}+V)</span>
       </button>`);
     }
 
     if (job.output_path) {
       items.push(`<button type="button" class="ctx-item" data-ctx="open">
-        <svg class="ico ico-sm"><use href="#ph-folder-open"/></svg><span>Show in Explorer</span>
+        <svg class="ico ico-sm"><use href="#ph-folder-open"/></svg><span>Show in ${FILE_MANAGER}</span>
       </button>`);
     }
 
@@ -1500,7 +1541,7 @@
       const p = playablePathFor(job);
       if (p) {
         invoke("copy_file_to_clipboard", { path: p })
-          .then(() => showToast("Audio file copied — paste anywhere with Ctrl+V"))
+          .then(() => showToast(`Audio file copied — paste anywhere with ${MOD_KEY}+V`))
           .catch((err) => showToast(`Copy failed: ${err}`));
       }
     } else if (act === "open") {
@@ -1638,6 +1679,10 @@
 
     if (e.key === "Escape") {
       hideContextMenu();
+      if (!secretModal.classList.contains("hidden")) {
+        closeSecretModal();
+        return;
+      }
       if (!settingsPopover.classList.contains("hidden")) {
         settingsPopover.classList.add("hidden");
         btnSettings.classList.remove("active");
@@ -1740,6 +1785,13 @@
   });
 
   btnDownload.addEventListener("click", async () => {
+    if (isSecretKeyword(urlInput.value)) {
+      urlInput.value = "";
+      analyzeInput();
+      openSecretModal();
+      return;
+    }
+
     const urls = state.detectedLinks.map((l) => l.url);
     if (!urls.length) return;
 
@@ -1935,13 +1987,23 @@
   });
 
   // Elastic Window Controls (Minimize, Maximize, Close)
-  winMin.addEventListener("click", () => {
+  function triggerMinimize() {
     state.wasMinimized = true;
     windowFrame.classList.add("anim-minimize");
     setTimeout(() => {
       invoke("window_minimize").catch(() => {});
     }, 155);
-  });
+  }
+
+  function triggerClose() {
+    windowFrame.classList.add("anim-close");
+    setTimeout(() => {
+      invoke("graceful_close").catch(() => {});
+    }, 130);
+  }
+
+  winMin.addEventListener("click", triggerMinimize);
+  macMin.addEventListener("click", triggerMinimize);
 
   async function toggleMaximizeAnimated() {
     windowFrame.classList.remove("anim-zoom");
@@ -1961,16 +2023,33 @@
   }
 
   winMax.addEventListener("click", toggleMaximizeAnimated);
+  macMax.addEventListener("click", toggleMaximizeAnimated);
   titlebar.addEventListener("dblclick", (e) => {
     if (e.target.closest("button, .popover")) return;
     toggleMaximizeAnimated();
   });
 
-  winClose.addEventListener("click", () => {
-    windowFrame.classList.add("anim-close");
-    setTimeout(() => {
-      invoke("graceful_close").catch(() => {});
-    }, 130);
+  winClose.addEventListener("click", triggerClose);
+  macClose.addEventListener("click", triggerClose);
+
+  // Subtle footer SFX button & synced modal
+  if (btnDontTouch && sfxAudio) {
+    btnDontTouch.addEventListener("click", () => {
+      btnDontTouch.classList.remove("boop");
+      void btnDontTouch.offsetWidth;
+      btnDontTouch.classList.add("boop");
+      try {
+        sfxAudio.pause();
+        sfxAudio.currentTime = 0;
+        sfxAudio.volume = 0.9;
+        sfxAudio.play().catch(() => {});
+      } catch {}
+    });
+  }
+
+  btnSecretClose.addEventListener("click", closeSecretModal);
+  secretModal.addEventListener("click", (e) => {
+    if (e.target === secretModal) closeSecretModal();
   });
 
   // Footer
@@ -2038,6 +2117,15 @@
 
   // Zero-White-Flash Spring Init
   async function init() {
+    if (IS_MAC) {
+      document.documentElement.classList.add("os-mac");
+      macControls.classList.remove("hidden");
+      winControls.classList.add("hidden");
+      winSep.classList.add("hidden");
+      urlInput.placeholder =
+        "Paste one or multiple links — YouTube, SoundCloud, or Bandcamp (Cmd+Enter to start)";
+    }
+
     await loadIconSprite();
 
     try {

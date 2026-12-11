@@ -1,0 +1,179 @@
+name: Release BaD (Windows & macOS)
+
+on:
+  push:
+    tags:
+      - "v*"
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: "Release tag (e.g. v2.2.0)"
+        required: true
+        default: "v2.2.0"
+
+permissions:
+  contents: write
+
+jobs:
+  test:
+    name: Unit Tests (${{ matrix.os }})
+    runs-on: ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [windows-latest, macos-latest]
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: dtolnay/rust-toolchain@stable
+
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: src-tauri -> target
+          key: test-${{ matrix.os }}
+
+      - name: Run unit tests
+        working-directory: src-tauri
+        run: cargo test --lib -- --nocapture
+
+  build-macos:
+    name: Build macOS (${{ matrix.arch }})
+    needs: test
+    runs-on: macos-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - target: aarch64-apple-darwin
+            arch: apple-silicon
+          - target: x86_64-apple-darwin
+            arch: intel
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: ${{ matrix.target }}
+
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: src-tauri -> target
+          key: macos-${{ matrix.arch }}
+
+      - name: Install Tauri CLI
+        uses: taiki-e/install-action@v2
+        with:
+          tool: cargo-tauri
+
+      - name: Build macOS DMG (${{ matrix.target }})
+        run: cargo tauri build --target ${{ matrix.target }} --bundles dmg
+
+      - name: Upload macOS DMG artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: macos-${{ matrix.arch }}
+          path: src-tauri/target/${{ matrix.target }}/release/bundle/dmg/*.dmg
+          if-no-files-found: error
+
+  build-windows:
+    name: Build Windows (x64 MSI)
+    needs: test
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: dtolnay/rust-toolchain@stable
+
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: src-tauri -> target
+          key: windows-x64
+
+      - name: Install Tauri CLI
+        uses: taiki-e/install-action@v2
+        with:
+          tool: cargo-tauri
+
+      - name: Bundle MSVC CRT runtime DLLs
+        shell: pwsh
+        run: |
+          foreach ($dll in @('vcruntime140.dll', 'vcruntime140_1.dll', 'msvcp140.dll')) {
+            $src = Join-Path "$env:SystemRoot\System32" $dll
+            if (Test-Path $src) {
+              Copy-Item -LiteralPath $src -Destination (Join-Path 'src-tauri\redist' $dll) -Force
+            }
+          }
+          Get-ChildItem 'src-tauri\redist'
+
+      - name: Build Windows MSI
+        run: cargo tauri build --bundles msi
+
+      - name: Stage Windows artifacts
+        shell: pwsh
+        run: |
+          New-Item -ItemType Directory -Path 'dist-win' -Force | Out-Null
+          Copy-Item 'src-tauri\target\release\bundle\msi\*.msi' 'dist-win\' -Force
+          Copy-Item -LiteralPath 'src-tauri\redist\Uninstall BaD.cmd' 'dist-win\' -Force
+          Get-ChildItem 'dist-win'
+
+      - name: Upload Windows MSI artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: windows-x64
+          path: dist-win/*
+          if-no-files-found: error
+
+  publish-release:
+    name: Publish GitHub Release
+    needs: [build-macos, build-windows]
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Download build artifacts
+        uses: actions/download-artifact@v4
+        with:
+          path: release-assets
+          merge-multiple: true
+
+      - name: Generate SHA256SUMS.txt
+        working-directory: release-assets
+        run: |
+          sha256sum * > SHA256SUMS.txt
+          cat SHA256SUMS.txt
+
+      - name: Publish release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ github.event.inputs.tag || github.ref_name }}
+        run: |
+          cat << 'EOF' > /tmp/release_notes.md
+          ## BaD (Batch Audio Downloader) — Cross-Platform Release
+
+          Native Rust + Tauri v2 desktop audio downloader for **YouTube**, **SoundCloud**, and **Bandcamp**, now available for **Windows 10/11 (x64)** and **macOS 11+ (Apple Silicon & Intel)**.
+
+          ### Downloads
+          - **Windows 10 / 11 (x64):** `BaD_*_x64_en-US.msi` (+ `Uninstall BaD.cmd`)
+          - **macOS Apple Silicon (M1/M2/M3/M4):** `BaD_*_aarch64.dmg`
+          - **macOS Intel (x86_64):** `BaD_*_x64.dmg`
+
+          > **macOS Gatekeeper Note (unsigned open-source build):** After dragging `BaD.app` to Applications, if macOS warns that the app is from an unidentified developer, run `xattr -cr /Applications/BaD.app` once in Terminal (or right-click -> Open).
+
+          ### Highlights
+          - Renamed to **BaD (Batch Audio Downloader)** with native Windows Acrylic & macOS `NSVisualEffectMaterial` frosted glass.
+          - Native macOS UX: traffic-light controls, `Cmd+Enter` / `Cmd+V` shortcuts, `Show in Finder`, `bad-audio://` Range 206 streaming protocol, and macOS file clipboard (`POSIX file`).
+          - Outputs: `WAV` (16-bit TPDF dither + RIFF `LIST/INFO`), `MP3 128k` (direct pass-through when source is 128k MP3), `MP3 320k` (ID3v2.3 + cover art), and `OGG` (`METADATA_BLOCK_PICTURE`).
+          - Built-in DSP: AVX2 SIMD (x86_64) + scalar ARM64, ITU-R BS.1770-4 / EBU R128 (`-14.0 LUFS`, `-1.0 dBTP`), silence trimmer, `rubato` FFT resampler (`44.1 / 48 kHz`), floating 96-bar HiDPI waveform dock, and interactive Clip & Export studio.
+
+          ### SHA-256 Checksums
+          ```text
+          EOF
+          cat release-assets/SHA256SUMS.txt >> /tmp/release_notes.md
+          echo '```' >> /tmp/release_notes.md
+
+          if gh release view "$TAG" >/dev/null 2>&1; then
+            gh release upload "$TAG" release-assets/* --clobber
+            gh release edit "$TAG" --title "BaD (Batch Audio Downloader) $TAG" --notes-file /tmp/release_notes.md --latest
+          else
+            gh release create "$TAG" release-assets/* --title "BaD (Batch Audio Downloader) $TAG" --notes-file /tmp/release_notes.md --latest
+          fi

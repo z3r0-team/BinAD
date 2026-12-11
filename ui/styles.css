@@ -313,19 +313,52 @@ html, body {
 .brand-meta {
   display: flex;
   align-items: center;
-  gap: 10px;
+  gap: 8px;
   min-width: 0;
 }
 
 .brand-name {
   font-family: var(--font-display);
-  font-size: 13.2px;
-  font-weight: 700;
-  letter-spacing: -0.025em;
+  font-size: 14.5px;
+  font-weight: 800;
+  letter-spacing: -0.03em;
+  white-space: nowrap;
+}
+
+.brand-sub {
+  font-family: var(--font-control);
+  font-size: 11.5px;
+  font-weight: 500;
+  color: var(--text-tertiary);
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
 }
+
+/* Native-style macOS Traffic Lights */
+.mac-controls {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  margin-right: 4px;
+  padding-right: 8px;
+  border-right: 1px solid var(--border-hairline);
+}
+
+.mac-dot {
+  width: 12px;
+  height: 12px;
+  border-radius: 50%;
+  border: 0.5px solid rgba(0, 0, 0, 0.16);
+  cursor: pointer;
+  padding: 0;
+  transition: transform 0.14s var(--ease-spring), filter 0.14s ease;
+}
+.mac-dot:hover { transform: scale(1.1); filter: brightness(0.95); }
+.mac-dot:active { transform: scale(0.92); }
+.mac-close { background: #ff5f57; }
+.mac-min { background: #febc2e; }
+.mac-max { background: #28c840; }
 
 .brand-platforms {
   display: inline-flex;
@@ -1859,6 +1892,104 @@ html, body {
 .footer-link.accent { color: var(--accent); font-weight: 500; }
 .footer-link.accent:hover { background: var(--accent-soft); }
 
+/* Minimalist subtle footer trigger */
+.dont-touch-btn {
+  border: none;
+  background: transparent;
+  color: var(--text-tertiary);
+  font-family: var(--font-control);
+  font-size: 10.8px;
+  font-weight: 500;
+  letter-spacing: -0.005em;
+  opacity: 0.58;
+  padding: 2px 6px;
+  border-radius: 6px;
+  cursor: pointer;
+  transition: opacity 0.16s ease, color 0.16s ease, background 0.16s ease, transform 0.18s var(--ease-spring);
+}
+.dont-touch-btn:hover {
+  opacity: 1;
+  color: var(--text);
+  background: var(--surface-subtle);
+  transform: translateY(-0.5px) rotate(-1.5deg);
+}
+.dont-touch-btn:active {
+  transform: scale(0.93) rotate(1.5deg);
+}
+.dont-touch-btn.boop {
+  animation: sfxBoop 0.38s var(--ease-elastic);
+}
+@keyframes sfxBoop {
+  0% { transform: scale(1) rotate(0deg); }
+  25% { transform: scale(1.12) rotate(-4deg); }
+  55% { transform: scale(0.95) rotate(3deg); }
+  80% { transform: scale(1.04) rotate(-1deg); }
+  100% { transform: scale(1) rotate(0deg); }
+}
+
+/* Synced Frosted Glass Modal */
+.secret-backdrop {
+  position: fixed;
+  inset: 0;
+  z-index: 160;
+  background: rgba(12, 13, 18, 0.28);
+  backdrop-filter: blur(10px);
+  display: grid;
+  place-items: center;
+  animation: fadeIn 0.18s ease;
+}
+
+@keyframes fadeIn {
+  from { opacity: 0; }
+  to { opacity: 1; }
+}
+
+.secret-card {
+  min-width: 260px;
+  padding: 24px 30px 20px;
+  border-radius: 18px;
+  background: var(--surface-elevated);
+  border: 1px solid var(--border);
+  box-shadow: var(--shadow-pop);
+  backdrop-filter: blur(32px) saturate(180%);
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 12px;
+  text-align: center;
+  animation: modalSpring 0.26s var(--ease-elastic);
+}
+
+@keyframes modalSpring {
+  from { opacity: 0; transform: scale(0.90) translateY(10px); }
+  to { opacity: 1; transform: scale(1) translateY(0); }
+}
+
+.secret-icon {
+  width: 40px;
+  height: 40px;
+  border-radius: 12px;
+  background: rgba(255, 55, 95, 0.14);
+  color: #ff375f;
+  display: grid;
+  place-items: center;
+}
+
+.secret-msg {
+  font-family: var(--font-display);
+  font-size: 19px;
+  font-weight: 700;
+  letter-spacing: -0.02em;
+  color: var(--text);
+}
+
+.secret-close-btn {
+  margin-top: 2px;
+  height: 30px;
+  padding: 0 20px;
+  font-size: 12px;
+}
+
 /* ================================================================
    Drag & Drop Overlay & Toast
    ================================================================ */
@@ -1935,7 +2066,7 @@ html, body {
 }
 
 @media (max-width: 720px) {
-  .brand-platforms, .clip-hint, .dock-vol-wrap { display: none; }
+  .brand-platforms, .brand-sub, .clip-hint, .dock-vol-wrap { display: none; }
   .dir-pill { max-width: 130px; }
   .dock-track { width: 145px; }
   .app-shell { padding: 10px 12px 8px; }

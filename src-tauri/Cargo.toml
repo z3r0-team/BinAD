@@ -1,19 +1,19 @@
 [package]
-name = "binatch-audio-downloader"
-version = "2.1.0"
-description = "Audio downloader for YouTube, SoundCloud, and Bandcamp"
+name = "bad-audio-downloader"
+version = "2.2.0"
+description = "BaD (Batch Audio Downloader) — Audio downloader for YouTube, SoundCloud, and Bandcamp"
 authors = ["BINNN"]
 edition = "2021"
 
 [lib]
-name = "binatch_lib"
+name = "bad_lib"
 crate-type = ["staticlib", "cdylib", "rlib"]
 
 [build-dependencies]
 tauri-build = { version = "2", features = [] }
 
 [dependencies]
-tauri = { version = "2", features = ["tray-icon"] }
+tauri = { version = "2", features = ["tray-icon", "macos-private-api"] }
 tauri-plugin-dialog = "2"
 tauri-plugin-opener = "2"
 tauri-plugin-single-instance = "2"

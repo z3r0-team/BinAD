@@ -1,0 +1,15 @@
+{
+  "bundle": {
+    "resources": {
+      "redist/*": "./"
+    },
+    "windows": {
+      "webviewInstallMode": {
+        "type": "embedBootstrapper"
+      },
+      "wix": {
+        "language": "en-US"
+      }
+    }
+  }
+}

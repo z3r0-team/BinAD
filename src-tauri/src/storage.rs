@@ -13,17 +13,17 @@ const SESSION_CACHE_TTL_SECS: u64 = 6 * 3600;
 
 pub fn default_output_dir() -> PathBuf {
     if let Some(docs) = dirs::document_dir() {
-        return docs.join("B(IN)ATCH AUDIO DOWNLOADER");
+        return docs.join("BaD");
     }
     if let Some(home) = dirs::home_dir() {
-        return home.join("Documents").join("B(IN)ATCH AUDIO DOWNLOADER");
+        return home.join("Documents").join("BaD");
     }
-    PathBuf::from("B(IN)ATCH AUDIO DOWNLOADER")
+    PathBuf::from("BaD")
 }
 
 pub fn config_dir_path() -> PathBuf {
     let base = dirs::config_dir().unwrap_or_else(|| PathBuf::from("."));
-    base.join("com.binnn.binatch")
+    base.join("com.binnn.bad")
 }
 
 fn settings_file_path() -> PathBuf {
@@ -104,16 +104,21 @@ pub fn save_cached_sc_client_id(cid: &str) {
 
 pub fn load_settings() -> AppSettings {
     let path = settings_file_path();
-    let legacy_downloads_default = dirs::download_dir()
-        .map(|d| d.join("B(IN)ATCH AUDIO DOWNLOADER").to_string_lossy().to_string());
+    let legacy_defaults: Vec<String> = [
+        dirs::download_dir().map(|d| d.join("B(IN)ATCH AUDIO DOWNLOADER")),
+        dirs::document_dir().map(|d| d.join("B(IN)ATCH AUDIO DOWNLOADER")),
+    ]
+    .into_iter()
+    .flatten()
+    .map(|p| p.to_string_lossy().to_string())
+    .collect();
 
     if let Ok(content) = fs::read_to_string(&path) {
         if let Ok(mut settings) = serde_json::from_str::<AppSettings>(&content) {
             if !settings.output_dir.trim().is_empty() {
-                if legacy_downloads_default
-                    .as_deref()
-                    .map(|old| old.eq_ignore_ascii_case(settings.output_dir.trim()))
-                    .unwrap_or(false)
+                if legacy_defaults
+                    .iter()
+                    .any(|old| old.eq_ignore_ascii_case(settings.output_dir.trim()))
                 {
                     settings.output_dir = default_output_dir().to_string_lossy().to_string();
                     let _ = save_settings(&settings);
@@ -194,7 +199,7 @@ pub fn sweep_stale_temp_and_part_files(base_dir: Option<&Path>) {
     if let Ok(entries) = fs::read_dir(&tmp) {
         for entry in entries.flatten() {
             let name = entry.file_name().to_string_lossy().to_string();
-            if name.starts_with("binatch_") || name.starts_with("bindrop_") {
+            if name.starts_with("bad_") || name.starts_with("binatch_") || name.starts_with("bindrop_") {
                 let _ = fs::remove_file(entry.path());
             }
         }

@@ -6,9 +6,9 @@ mod downloader;
 mod dsp;
 mod models;
 mod net;
+mod platform;
 mod soundcloud;
 mod storage;
-mod win32;
 mod youtube;
 
 use base64::Engine as _;
@@ -629,7 +629,7 @@ async fn export_audio_clip(
 
 #[tauri::command]
 fn copy_file_to_clipboard(path: String) -> Result<(), String> {
-    win32::copy_file_to_clipboard(Path::new(&path))
+    platform::copy_file_to_clipboard(Path::new(&path))
 }
 
 #[tauri::command]
@@ -732,7 +732,7 @@ fn format_bug_report(job: DownloadJob) -> String {
 
     let trimmed_err: String = error_text.chars().take(900).collect();
     format!(
-        "B(IN)ATCH v2.1.0\nplatform: {}\nformat: {}\nurl: {}\n```\n{}\n```",
+        "BaD v2.2.0\nplatform: {}\nformat: {}\nurl: {}\n```\n{}\n```",
         job.platform.folder_name(),
         job.format.display_label().to_ascii_lowercase(),
         job.url,
@@ -743,7 +743,7 @@ fn format_bug_report(job: DownloadJob) -> String {
 #[tauri::command]
 fn show_window_ready(app: AppHandle) {
     if let Some(w) = app.get_webview_window("main") {
-        win32::apply_rounded_corners(&w);
+        platform::apply_rounded_corners(&w);
         let _ = w.show();
         let _ = w.set_focus();
     }
@@ -791,11 +791,11 @@ async fn graceful_close(app: AppHandle, state: State<'_, AppState>) -> Result<()
 #[tauri::command]
 fn apply_window_appearance(app: AppHandle, dark: bool, glass_mode: GlassMode) {
     if let Some(win) = app.get_webview_window("main") {
-        win32::apply_window_appearance(&win, dark, glass_mode);
+        platform::apply_window_appearance(&win, dark, glass_mode);
     }
 }
 
-/// Custom URI scheme `binatch-audio://localhost/<base64url-path>` with HTTP Range support
+/// Custom URI scheme `bad-audio://localhost/<base64url-path>` with HTTP Range support
 /// for instant zero-copy playback and scrubbing in the UI waveform player.
 fn handle_audio_protocol(
     req: tauri::http::Request<Vec<u8>>,
@@ -914,7 +914,7 @@ pub fn run() {
         }))
         .plugin(tauri_plugin_dialog::init())
         .plugin(tauri_plugin_opener::init())
-        .register_uri_scheme_protocol("binatch-audio", |_ctx, req| handle_audio_protocol(req))
+        .register_uri_scheme_protocol("bad-audio", |_ctx, req| handle_audio_protocol(req))
         .manage(app_state)
         .on_window_event(|window, event| {
             if let WindowEvent::CloseRequested { .. } = event {
@@ -935,7 +935,7 @@ pub fn run() {
             let settings = load_settings();
             if let Some(win) = app.get_webview_window("main") {
                 let dark = matches!(settings.theme_mode, ThemeMode::Dark);
-                win32::apply_window_appearance(&win, dark, settings.glass_mode);
+                platform::apply_window_appearance(&win, dark, settings.glass_mode);
 
                 // Safety fallback: ensure window always becomes visible even if frontend init is delayed
                 let win_fallback = win.clone();
@@ -958,7 +958,7 @@ pub fn run() {
 
             // Build native system tray menu
             if let Ok(show_item) =
-                MenuItem::with_id(app, "show", "Open B(IN)ATCH", true, None::<&str>)
+                MenuItem::with_id(app, "show", "Open BaD", true, None::<&str>)
             {
                 if let (Ok(open_dl), Ok(quit_item)) = (
                     MenuItem::with_id(app, "open_dir", "Open Output Folder", true, None::<&str>),
@@ -967,7 +967,7 @@ pub fn run() {
                     if let Ok(menu) = Menu::with_items(app, &[&show_item, &open_dl, &quit_item]) {
                         let mut tray_builder = TrayIconBuilder::new()
                             .menu(&menu)
-                            .tooltip("B(IN)ATCH AUDIO DOWNLOADER")
+                            .tooltip("BaD — Batch Audio Downloader")
                             .on_menu_event(|app, event| match event.id.as_ref() {
                                 "show" => {
                                     if let Some(w) = app.get_webview_window("main") {
@@ -1036,7 +1036,7 @@ pub fn run() {
             apply_window_appearance
         ])
         .run(tauri::generate_context!())
-        .expect("error while running B(IN)ATCH AUDIO DOWNLOADER");
+        .expect("error while running BaD (Batch Audio Downloader)");
 }
 
 #[cfg(test)]
@@ -1164,7 +1164,7 @@ mod e2e_tests {
         let encoded_path = base64::engine::general_purpose::URL_SAFE_NO_PAD
             .encode(yt_wav.output_path.to_string_lossy().as_bytes());
         let range_req = tauri::http::Request::builder()
-            .uri(format!("http://binatch-audio.localhost/{}", encoded_path))
+            .uri(format!("http://bad-audio.localhost/{}", encoded_path))
             .header("range", "bytes=0-4095")
             .body(Vec::new())
             .unwrap();

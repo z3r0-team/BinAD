@@ -1,7 +1,7 @@
 {
   "$schema": "../gen/schemas/desktop-schema.json",
   "identifier": "default",
-  "description": "Default capability for B(IN)ATCH AUDIO DOWNLOADER",
+  "description": "Default capability for BaD (Batch Audio Downloader)",
   "windows": ["main"],
   "permissions": [
     "core:default",

@@ -1,17 +1,18 @@
 {
   "$schema": "https://schema.tauri.app/config/2",
-  "productName": "B(IN)ATCH AUDIO DOWNLOADER",
-  "version": "2.1.0",
-  "identifier": "com.binnn.binatch",
+  "productName": "BaD",
+  "version": "2.2.0",
+  "identifier": "com.binnn.bad",
   "build": {
     "frontendDist": "../ui"
   },
   "app": {
     "withGlobalTauri": true,
+    "macOSPrivateApi": true,
     "windows": [
       {
         "label": "main",
-        "title": "B(IN)ATCH AUDIO DOWNLOADER",
+        "title": "BaD — Batch Audio Downloader",
         "width": 980,
         "height": 740,
         "minWidth": 540,
@@ -25,33 +26,23 @@
       }
     ],
     "security": {
-      "csp": "default-src 'self'; font-src 'self' data:; style-src 'self' 'unsafe-inline'; script-src 'self' 'unsafe-inline'; img-src 'self' data: https:; media-src 'self' http://binatch-audio.localhost binatch-audio: asset: https:;"
+      "csp": "default-src 'self'; font-src 'self' data:; style-src 'self' 'unsafe-inline'; script-src 'self' 'unsafe-inline'; img-src 'self' data: https:; media-src 'self' http://bad-audio.localhost bad-audio: asset: https:;"
     }
   },
   "bundle": {
     "active": true,
-    "targets": ["msi"],
+    "targets": ["msi", "dmg", "app"],
     "icon": [
       "icons/32x32.png",
       "icons/128x128.png",
       "icons/128x128@2x.png",
+      "icons/icon.icns",
       "icons/icon.ico"
     ],
-    "resources": {
-      "redist/*": "./"
-    },
     "publisher": "BINNN",
     "copyright": "Developed with love by BINNN",
     "category": "Utility",
-    "shortDescription": "Audio downloader for YouTube, SoundCloud, and Bandcamp",
-    "longDescription": "Audio downloader for YouTube, SoundCloud, and Bandcamp with WAV, MP3 (128/320 kbps), and OGG output, EBU R128 loudness mastering, and batch queue.",
-    "windows": {
-      "webviewInstallMode": {
-        "type": "embedBootstrapper"
-      },
-      "wix": {
-        "language": "en-US"
-      }
-    }
+    "shortDescription": "Batch Audio Downloader for YouTube, SoundCloud, and Bandcamp",
+    "longDescription": "BaD (Batch Audio Downloader) — Native Rust desktop audio downloader for YouTube, SoundCloud, and Bandcamp with WAV, MP3 (128/320 kbps), and OGG output, EBU R128 loudness mastering, and batch queue."
   }
 }
