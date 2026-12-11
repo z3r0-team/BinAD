@@ -1,0 +1,436 @@
+<!DOCTYPE html>
+<html lang="en" data-glass="clear">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>B(IN)ATCH AUDIO DOWNLOADER</title>
+  <link rel="stylesheet" href="styles.css" />
+</head>
+<body>
+  <div id="sprite-host" class="hidden" aria-hidden="true"></div>
+
+  <div id="window-frame" class="window-frame">
+    <!-- Custom Frameless Titlebar -->
+    <header id="titlebar" class="titlebar" data-tauri-drag-region>
+      <div class="brand" data-tauri-drag-region>
+        <div class="brand-mark" aria-hidden="true" data-tauri-drag-region>
+          <svg viewBox="0 0 28 28" fill="none" xmlns="http://www.w3.org/2000/svg">
+            <path d="M8.5 7.5C6.8 9.2 6 11.4 6 14C6 16.6 6.8 18.8 8.5 20.5" stroke="currentColor" stroke-width="2.1" stroke-linecap="round"/>
+            <path d="M19.5 7.5C21.2 9.2 22 11.4 22 14C22 16.6 21.2 18.8 19.5 20.5" stroke="currentColor" stroke-width="2.1" stroke-linecap="round"/>
+            <rect x="10.4" y="10.5" width="2.2" height="7" rx="1.1" fill="currentColor"/>
+            <rect x="13.9" y="7.5" width="2.2" height="13" rx="1.1" fill="currentColor"/>
+            <rect x="17.4" y="11.5" width="2.2" height="5" rx="1.1" fill="currentColor" opacity="0.72"/>
+          </svg>
+        </div>
+        <div class="brand-meta" data-tauri-drag-region>
+          <span class="brand-name" data-tauri-drag-region>B(IN)ATCH AUDIO DOWNLOADER</span>
+          <div class="brand-platforms" data-tauri-drag-region>
+            <span class="mini-brand" title="YouTube"><svg class="ico ico-xs"><use href="#brand-youtube"/></svg></span>
+            <span class="mini-brand" title="SoundCloud"><svg class="ico ico-xs"><use href="#brand-soundcloud"/></svg></span>
+            <span class="mini-brand" title="Bandcamp"><svg class="ico ico-xs"><use href="#brand-bandcamp"/></svg></span>
+          </div>
+        </div>
+      </div>
+
+      <div class="titlebar-right">
+        <button id="btn-choose-dir" class="dir-pill" type="button" title="Change output folder">
+          <svg class="ico ico-sm"><use href="#ph-folder"/></svg>
+          <span id="output-dir-label" class="dir-text">Documents\B(IN)ATCH</span>
+        </button>
+
+        <button id="btn-open-dir" class="chrome-btn" type="button" title="Open downloaded folder" aria-label="Open downloaded folder">
+          <svg class="ico ico-sm"><use href="#ph-folder-open"/></svg>
+        </button>
+
+        <div class="popover-anchor">
+          <button id="btn-settings" class="chrome-btn" type="button" title="Preferences" aria-label="Preferences" aria-expanded="false">
+            <svg class="ico ico-sm"><use href="#ph-sliders-horizontal"/></svg>
+          </button>
+
+          <div id="settings-popover" class="popover hidden" role="dialog" aria-label="Preferences">
+            <div class="popover-head">
+              <span class="popover-title">Preferences</span>
+              <span class="version-tag">v2.1.0</span>
+            </div>
+
+            <div class="setting-row">
+              <span class="setting-label">Glass opacity</span>
+              <div class="mini-seg" id="seg-glass">
+                <button type="button" class="mini-seg-btn" data-val="clear">Clear</button>
+                <button type="button" class="mini-seg-btn" data-val="balanced">Balanced</button>
+                <button type="button" class="mini-seg-btn" data-val="solid">Solid</button>
+              </div>
+            </div>
+
+            <div class="setting-row">
+              <span class="setting-label">Appearance</span>
+              <div class="mini-seg" id="seg-theme">
+                <button type="button" class="mini-seg-btn" data-val="auto">Auto</button>
+                <button type="button" class="mini-seg-btn" data-val="light">Light</button>
+                <button type="button" class="mini-seg-btn" data-val="dark">Dark</button>
+              </div>
+            </div>
+
+            <div class="popover-divider"></div>
+
+            <div class="setting-row">
+              <span class="setting-label">Parallel downloads</span>
+              <div class="mini-seg" id="seg-concurrency">
+                <button type="button" class="mini-seg-btn" data-val="1">1</button>
+                <button type="button" class="mini-seg-btn" data-val="2">2</button>
+                <button type="button" class="mini-seg-btn" data-val="3">3</button>
+                <button type="button" class="mini-seg-btn" data-val="4">4</button>
+              </div>
+            </div>
+
+            <div class="setting-row">
+              <span class="setting-label">Sample rate</span>
+              <div class="mini-seg" id="seg-samplerate">
+                <button type="button" class="mini-seg-btn" data-val="original">Original</button>
+                <button type="button" class="mini-seg-btn" data-val="hz_44100">44.1k</button>
+                <button type="button" class="mini-seg-btn" data-val="hz_48000">48k</button>
+              </div>
+            </div>
+
+            <div class="setting-row">
+              <span class="setting-label">File naming</span>
+              <div class="mini-seg" id="seg-naming">
+                <button type="button" class="mini-seg-btn" data-val="artist_title">Artist - Title</button>
+                <button type="button" class="mini-seg-btn" data-val="title_only">Title</button>
+              </div>
+            </div>
+
+            <div class="setting-row">
+              <span class="setting-label">If file exists</span>
+              <div class="mini-seg" id="seg-duplicate">
+                <button type="button" class="mini-seg-btn" data-val="rename">Rename</button>
+                <button type="button" class="mini-seg-btn" data-val="skip">Skip</button>
+              </div>
+            </div>
+
+            <div class="popover-divider"></div>
+
+            <label class="toggle-row">
+              <div class="toggle-text">
+                <span class="setting-label">Normalize loudness</span>
+                <span class="setting-hint">Broadcast -14 LUFS, -1 dBTP ceiling</span>
+              </div>
+              <input id="opt-normalize" type="checkbox" class="switch" />
+            </label>
+
+            <label class="toggle-row">
+              <div class="toggle-text">
+                <span class="setting-label">Trim silence</span>
+                <span class="setting-hint">Strip dead air at start and end</span>
+              </div>
+              <input id="opt-trim-silence" type="checkbox" class="switch" />
+            </label>
+
+            <label class="toggle-row">
+              <div class="toggle-text">
+                <span class="setting-label">Prefer YouTube Opus</span>
+                <span class="setting-hint">Try WebM Opus before M4A AAC</span>
+              </div>
+              <input id="opt-prefer-opus" type="checkbox" class="switch" />
+            </label>
+
+            <label class="toggle-row">
+              <div class="toggle-text">
+                <span class="setting-label">Clipboard watch</span>
+                <span class="setting-hint">Prompt when copying supported links</span>
+              </div>
+              <input id="opt-clipboard" type="checkbox" class="switch" />
+            </label>
+
+            <label class="toggle-row">
+              <div class="toggle-text">
+                <span class="setting-label">Minimize to tray</span>
+                <span class="setting-hint">Keep batch running in background</span>
+              </div>
+              <input id="opt-tray" type="checkbox" class="switch" />
+            </label>
+          </div>
+        </div>
+
+        <button id="btn-theme" class="chrome-btn" type="button" title="Toggle light / dark" aria-label="Toggle light / dark">
+          <svg id="icon-moon" class="ico ico-sm"><use href="#ph-moon"/></svg>
+          <svg id="icon-sun" class="ico ico-sm hidden"><use href="#ph-sun"/></svg>
+        </button>
+
+        <span class="chrome-sep" aria-hidden="true"></span>
+
+        <div class="win-controls">
+          <button id="win-min" class="win-btn" type="button" aria-label="Minimize">
+            <svg class="ico ico-xs"><use href="#ph-minus"/></svg>
+          </button>
+          <button id="win-max" class="win-btn" type="button" aria-label="Maximize">
+            <svg id="icon-max" class="ico ico-xs"><use href="#ph-square"/></svg>
+            <svg id="icon-restore" class="ico ico-xs hidden"><use href="#ph-corners-in"/></svg>
+          </button>
+          <button id="win-close" class="win-btn win-close" type="button" aria-label="Close">
+            <svg class="ico ico-xs"><use href="#ph-x"/></svg>
+          </button>
+        </div>
+      </div>
+    </header>
+
+    <!-- Main App Shell -->
+    <main class="app-shell">
+      <!-- Clipboard Watch Banner -->
+      <div id="clipboard-banner" class="clip-banner hidden">
+        <div class="clip-banner-left">
+          <svg class="ico ico-sm"><use href="#ph-clipboard-text"/></svg>
+          <span id="clip-banner-text">Detected copied link</span>
+        </div>
+        <div class="clip-banner-actions">
+          <button id="btn-clip-add" class="mini-btn accent" type="button">Add Link</button>
+          <button id="btn-clip-dismiss" class="mini-btn icon-only" type="button" aria-label="Dismiss">
+            <svg class="ico ico-xs"><use href="#ph-x"/></svg>
+          </button>
+        </div>
+      </div>
+
+      <!-- Composer -->
+      <section class="composer-card">
+        <div class="composer-head">
+          <label for="url-input" class="section-label">Links</label>
+          <div class="composer-tools">
+            <button id="btn-import-txt" class="ghost-btn" type="button">
+              <svg class="ico ico-xs"><use href="#ph-upload-simple"/></svg>
+              <span>Import .txt</span>
+            </button>
+            <button id="btn-paste" class="ghost-btn" type="button">
+              <svg class="ico ico-xs"><use href="#ph-clipboard-text"/></svg>
+              <span>Paste</span>
+            </button>
+            <button id="btn-clear-input" class="ghost-btn hidden" type="button">
+              <svg class="ico ico-xs"><use href="#ph-x"/></svg>
+              <span>Clear</span>
+            </button>
+          </div>
+        </div>
+
+        <textarea
+          id="url-input"
+          rows="3"
+          spellcheck="false"
+          placeholder="Paste one or multiple links — YouTube, SoundCloud, or Bandcamp (Ctrl+Enter to start)"
+        ></textarea>
+
+        <div id="detected-strip" class="detected-strip hidden"></div>
+        <div id="link-preview-strip" class="preview-strip hidden"></div>
+
+        <div class="composer-footer">
+          <div class="segmented" id="format-segmented" role="radiogroup" aria-label="Output format">
+            <div class="seg-indicator" id="format-indicator" aria-hidden="true"></div>
+            <button type="button" class="seg-btn" data-format="wav">WAV</button>
+            <button type="button" class="seg-btn" data-format="mp3_128">MP3 128k</button>
+            <button type="button" class="seg-btn active" data-format="mp3_320">MP3 320k</button>
+            <button type="button" class="seg-btn" data-format="ogg">OGG</button>
+          </div>
+
+          <button id="btn-download" class="primary-btn" type="button" disabled>
+            <svg class="ico ico-sm"><use href="#ph-download-simple"/></svg>
+            <span id="btn-download-label">Download</span>
+          </button>
+        </div>
+      </section>
+
+      <!-- Live Batch Summary Bar (auto-visible only when active downloads exist) -->
+      <div id="batch-summary" class="batch-summary hidden">
+        <div class="batch-summary-top">
+          <div class="batch-summary-left">
+            <span class="batch-pulse" aria-hidden="true"></span>
+            <span id="batch-summary-label" class="batch-label">Downloading 0 items</span>
+          </div>
+          <div class="batch-summary-right">
+            <span id="batch-summary-speed" class="batch-metric"></span>
+            <span id="batch-summary-eta" class="batch-metric"></span>
+            <span id="batch-summary-pct" class="batch-pct">0%</span>
+          </div>
+        </div>
+        <div class="batch-track">
+          <div id="batch-fill" class="batch-fill" style="width:0%"></div>
+        </div>
+      </div>
+
+      <!-- Queue Section -->
+      <section class="queue-section">
+        <div class="queue-header">
+          <div class="filter-tabs" id="filter-tabs" role="tablist">
+            <div class="tab-indicator" id="tab-indicator" aria-hidden="true"></div>
+            <button type="button" class="tab-btn active" data-filter="all">
+              <span>All</span><span id="count-all" class="tab-count">0</span>
+            </button>
+            <button type="button" class="tab-btn" data-filter="active">
+              <span>Active</span><span id="count-active" class="tab-count">0</span>
+            </button>
+            <button type="button" class="tab-btn" data-filter="done">
+              <span>Done</span><span id="count-done" class="tab-count">0</span>
+            </button>
+            <button type="button" class="tab-btn" data-filter="failed">
+              <span>Failed</span><span id="count-failed" class="tab-count">0</span>
+            </button>
+          </div>
+
+          <div class="queue-controls">
+            <div class="search-wrap" id="search-wrap">
+              <svg class="ico ico-xs search-ico"><use href="#ph-magnifying-glass"/></svg>
+              <input id="queue-search" type="text" placeholder="Filter queue..." autocomplete="off" />
+            </div>
+
+            <button id="btn-cancel-all" class="ghost-btn danger hidden" type="button">
+              <svg class="ico ico-xs"><use href="#ph-stop-circle"/></svg>
+              <span>Cancel All</span>
+            </button>
+            <button id="btn-retry-failed" class="ghost-btn hidden" type="button">
+              <svg class="ico ico-xs"><use href="#ph-arrows-clockwise"/></svg>
+              <span>Retry Failed</span>
+            </button>
+            <button id="btn-copy-failed" class="ghost-btn hidden" type="button" title="Copy failed links">
+              <svg class="ico ico-xs"><use href="#ph-copy"/></svg>
+              <span>Copy Failed</span>
+            </button>
+            <button id="btn-open-failed" class="ghost-btn hidden" type="button">
+              <svg class="ico ico-xs"><use href="#ph-file-text"/></svg>
+              <span>Error Logs</span>
+            </button>
+            <button id="btn-clear-finished" class="ghost-btn hidden" type="button">
+              <svg class="ico ico-xs"><use href="#ph-trash"/></svg>
+              <span>Clear</span>
+            </button>
+          </div>
+        </div>
+
+        <div id="queue-list" class="queue-list">
+          <div class="empty-state" id="empty-state">
+            <div class="empty-icon">
+              <svg class="ico ico-lg"><use href="#ph-waveform"/></svg>
+            </div>
+            <p class="empty-title">No downloads in queue</p>
+            <p class="empty-note">
+              Saved to <code>downloaded/&lt;platform&gt;</code> &nbsp; Error logs in <code>not_downloaded/&lt;platform&gt;</code>
+            </p>
+          </div>
+        </div>
+      </section>
+
+      <!-- Floating Frosted-Glass Now Playing Dock -->
+      <section id="player-dock" class="player-dock hidden" aria-label="Audio Player">
+        <div id="dock-glow" class="dock-glow" aria-hidden="true"></div>
+        <div class="dock-main">
+          <div class="dock-track">
+            <div id="dock-art" class="dock-art">
+              <svg class="ico ico-md"><use href="#ph-music-notes"/></svg>
+            </div>
+            <div class="dock-info">
+              <div id="dock-title" class="dock-title">No track selected</div>
+              <div id="dock-sub" class="dock-sub"></div>
+            </div>
+          </div>
+
+          <div class="dock-wave-col">
+            <div id="dock-wave-wrap" class="dock-wave-wrap">
+              <canvas id="dock-wave-canvas" class="dock-wave-canvas"></canvas>
+              <div id="dock-wave-tip" class="dock-wave-tip hidden">0:00</div>
+            </div>
+            <div class="dock-time-row">
+              <span id="dock-cur" class="dock-time">0:00</span>
+              <span id="dock-dur" class="dock-time">0:00</span>
+            </div>
+          </div>
+
+          <div class="dock-controls">
+            <button id="dock-prev" class="dock-btn" type="button" title="Previous track" aria-label="Previous track">
+              <svg class="ico ico-xs"><use href="#ph-skip-back-fill"/></svg>
+            </button>
+            <button id="dock-play" class="dock-btn primary" type="button" title="Play / Pause (Space)" aria-label="Play / Pause">
+              <svg id="dock-ico-play" class="ico ico-sm"><use href="#ph-play-fill"/></svg>
+              <svg id="dock-ico-pause" class="ico ico-sm hidden"><use href="#ph-pause-fill"/></svg>
+            </button>
+            <button id="dock-next" class="dock-btn" type="button" title="Next track" aria-label="Next track">
+              <svg class="ico ico-xs"><use href="#ph-skip-forward-fill"/></svg>
+            </button>
+
+            <span class="dock-sep" aria-hidden="true"></span>
+
+            <button id="dock-clip-toggle" class="dock-btn" type="button" title="Clip & Export Segment" aria-label="Clip & Export">
+              <svg class="ico ico-sm"><use href="#ph-scissors"/></svg>
+            </button>
+
+            <div class="dock-vol-wrap">
+              <button id="dock-mute" class="dock-btn" type="button" title="Mute" aria-label="Mute">
+                <svg id="dock-ico-vol" class="ico ico-sm"><use href="#ph-speaker-high"/></svg>
+                <svg id="dock-ico-muted" class="ico ico-sm hidden"><use href="#ph-speaker-slash"/></svg>
+              </button>
+              <input id="dock-volume" class="dock-volume" type="range" min="0" max="1" step="0.02" value="0.9" aria-label="Volume" />
+            </div>
+
+            <button id="dock-close" class="dock-btn subtle" type="button" title="Close player" aria-label="Close player">
+              <svg class="ico ico-xs"><use href="#ph-x"/></svg>
+            </button>
+          </div>
+        </div>
+
+        <!-- Interactive Clip & Export Studio Strip -->
+        <div id="dock-clip-bar" class="dock-clip-bar hidden">
+          <div class="clip-range-info">
+            <svg class="ico ico-xs"><use href="#ph-scissors"/></svg>
+            <span class="clip-label">Clip</span>
+            <span id="clip-range-text" class="clip-time-pill">0:00 — 0:10</span>
+            <span id="clip-len-text" class="clip-len">(10.0s)</span>
+            <span class="clip-hint">Drag handles on waveform</span>
+          </div>
+          <div class="clip-actions">
+            <div class="mini-seg" id="clip-format-seg">
+              <button type="button" class="mini-seg-btn" data-val="wav">WAV</button>
+              <button type="button" class="mini-seg-btn" data-val="mp3_128">128k</button>
+              <button type="button" class="mini-seg-btn active" data-val="mp3_320">320k</button>
+              <button type="button" class="mini-seg-btn" data-val="ogg">OGG</button>
+            </div>
+            <button id="btn-preview-clip" class="mini-btn" type="button">Preview</button>
+            <button id="btn-export-clip" class="mini-btn accent" type="button">Export Clip</button>
+          </div>
+        </div>
+      </section>
+
+      <!-- Minimal Direct Footer -->
+      <footer class="footer">
+        <div class="footer-left">
+          <span>Developed with</span>
+          <svg class="ico ico-heart" aria-label="love"><use href="#ph-heart-fill"/></svg>
+          <span>by <strong>BINNN</strong></span>
+        </div>
+        <div class="footer-right">
+          <button id="btn-copy-discord" class="footer-link" type="button" title="Copy Discord handle">
+            <svg class="ico ico-xs"><use href="#brand-discord"/></svg>
+            <span>Bug report: <strong>@biinyourbae</strong></span>
+          </button>
+          <span class="footer-sep" aria-hidden="true"></span>
+          <button id="btn-support" class="footer-link accent" type="button" title="https://sociabuzz.com/biinyourbae/tribe">
+            <span>Appreciate</span>
+            <svg class="ico ico-xs"><use href="#ph-arrow-square-out"/></svg>
+          </button>
+        </div>
+      </footer>
+    </main>
+  </div>
+
+  <!-- Custom Frosted Context Menu -->
+  <div id="context-menu" class="context-menu hidden" role="menu"></div>
+
+  <!-- Drag & Drop Overlay -->
+  <div id="drop-overlay" class="drop-overlay hidden" aria-hidden="true">
+    <div class="drop-panel">
+      <div class="drop-icon"><svg class="ico ico-xl"><use href="#ph-upload-simple"/></svg></div>
+      <p class="drop-title">Drop links or .txt file</p>
+      <p class="drop-sub">YouTube, SoundCloud, and Bandcamp URLs are detected automatically</p>
+    </div>
+  </div>
+
+  <div id="toast" class="toast hidden" role="status" aria-live="polite"></div>
+  <audio id="preview-audio" crossorigin="anonymous" preload="metadata"></audio>
+
+  <script src="app.js"></script>
+</body>
+</html>
