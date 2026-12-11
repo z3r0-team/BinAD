@@ -230,8 +230,8 @@ where
         });
     }
 
-    let temp_path = std::env::temp_dir().join(format!(
-        "binatch_sc_hls_{}.{}",
+    let temp_path = crate::storage::temp_dir_path().join(format!(
+        "bad_sc_hls_{}.{}",
         uuid::Uuid::new_v4(),
         ext
     ));

@@ -2,6 +2,7 @@ use chrono::Local;
 use serde::{Deserialize, Serialize};
 use std::fs;
 use std::path::{Path, PathBuf};
+use std::sync::OnceLock;
 use std::time::{SystemTime, UNIX_EPOCH};
 
 use crate::models::{
@@ -11,7 +12,48 @@ use crate::models::{
 
 const SESSION_CACHE_TTL_SECS: u64 = 6 * 3600;
 
+static APP_CONFIG_DIR: OnceLock<PathBuf> = OnceLock::new();
+static APP_CACHE_DIR: OnceLock<PathBuf> = OnceLock::new();
+static APP_OUTPUT_DIR: OnceLock<PathBuf> = OnceLock::new();
+
+pub fn init_app_paths(
+    config_dir: Option<PathBuf>,
+    cache_dir: Option<PathBuf>,
+    download_dir: Option<PathBuf>,
+) {
+    if let Some(c) = config_dir {
+        let _ = fs::create_dir_all(&c);
+        let _ = APP_CONFIG_DIR.set(c);
+    }
+    if let Some(t) = cache_dir {
+        let _ = fs::create_dir_all(&t);
+        let _ = APP_CACHE_DIR.set(t);
+    }
+    #[cfg(target_os = "android")]
+    {
+        let out = download_dir
+            .map(|d| d.join("BaD"))
+            .or_else(|| APP_CONFIG_DIR.get().map(|c| c.join("BaD")));
+        if let Some(o) = out {
+            let _ = fs::create_dir_all(&o);
+            let _ = APP_OUTPUT_DIR.set(o);
+        }
+    }
+    #[cfg(not(target_os = "android"))]
+    let _ = download_dir;
+}
+
+pub fn temp_dir_path() -> PathBuf {
+    if let Some(dir) = APP_CACHE_DIR.get() {
+        return dir.clone();
+    }
+    std::env::temp_dir()
+}
+
 pub fn default_output_dir() -> PathBuf {
+    if let Some(dir) = APP_OUTPUT_DIR.get() {
+        return dir.clone();
+    }
     if let Some(docs) = dirs::document_dir() {
         return docs.join("BaD");
     }
@@ -22,6 +64,9 @@ pub fn default_output_dir() -> PathBuf {
 }
 
 pub fn config_dir_path() -> PathBuf {
+    if let Some(dir) = APP_CONFIG_DIR.get() {
+        return dir.clone();
+    }
     let base = dirs::config_dir().unwrap_or_else(|| PathBuf::from("."));
     base.join("com.binnn.bad")
 }
@@ -195,7 +240,7 @@ pub fn save_history(jobs: &[DownloadJob]) {
 }
 
 pub fn sweep_stale_temp_and_part_files(base_dir: Option<&Path>) {
-    let tmp = std::env::temp_dir();
+    let tmp = temp_dir_path();
     if let Ok(entries) = fs::read_dir(&tmp) {
         for entry in entries.flatten() {
             let name = entry.file_name().to_string_lossy().to_string();

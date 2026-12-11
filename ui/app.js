@@ -7,8 +7,10 @@
   const SUPPORT_URL = "https://sociabuzz.com/biinyourbae/tribe";
   const DISCORD_HANDLE = "@biinyourbae";
   const IS_MAC = /Macintosh|Mac OS X/i.test(navigator.userAgent);
+  const IS_ANDROID = /Android/i.test(navigator.userAgent);
   const MOD_KEY = IS_MAC ? "Cmd" : "Ctrl";
-  const FILE_MANAGER = IS_MAC ? "Finder" : "Explorer";
+  const FILE_MANAGER = IS_MAC ? "Finder" : (IS_ANDROID ? "Downloads" : "Explorer");
+  const exportedAndroidPaths = new Set();
 
   const state = {
     settings: {
@@ -255,6 +257,7 @@
 
   // Formatters
   function shortenPath(fullPath) {
+    if (IS_ANDROID) return "Download/BaD";
     const sep = IS_MAC ? "/" : "\\";
     if (!fullPath) return `Documents${sep}BaD`;
     const parts = fullPath.split(/[\\/]+/).filter(Boolean);
@@ -320,9 +323,34 @@
 
   function audioPreviewUrl(filePath) {
     const encoded = toBase64UrlUtf8(filePath);
-    return IS_MAC
-      ? `bad-audio://localhost/${encoded}`
-      : `http://bad-audio.localhost/${encoded}`;
+    if (IS_MAC) return `bad-audio://localhost/${encoded}`;
+    const proto = window.location.protocol === "https:" ? "https:" : "http:";
+    return `${proto}//bad-audio.localhost/${encoded}`;
+  }
+
+  function exportJobToAndroidDownloads(job) {
+    if (!IS_ANDROID || !window.BaDAndroid || !job) return;
+    const plat = job.platform && job.platform !== "unknown" ? job.platform : "other";
+    try {
+      if (job.status === "done") {
+        if (Array.isArray(job.tracks) && job.tracks.length > 0) {
+          const folderName = (job.output_path || "").split(/[\\/]+/).filter(Boolean).pop() || "";
+          const sub = folderName ? `downloaded/${plat}/${folderName}` : `downloaded/${plat}`;
+          for (const tr of job.tracks) {
+            if (tr.output_path && !exportedAndroidPaths.has(tr.output_path)) {
+              exportedAndroidPaths.add(tr.output_path);
+              window.BaDAndroid.exportToDownloads(tr.output_path, sub);
+            }
+          }
+        } else if (job.output_path && !exportedAndroidPaths.has(job.output_path)) {
+          exportedAndroidPaths.add(job.output_path);
+          window.BaDAndroid.exportToDownloads(job.output_path, `downloaded/${plat}`);
+        }
+      } else if (job.status === "failed" && job.error_log_path && !exportedAndroidPaths.has(job.error_log_path)) {
+        exportedAndroidPaths.add(job.error_log_path);
+        window.BaDAndroid.exportToDownloads(job.error_log_path, `not_downloaded/${plat}`);
+      }
+    } catch {}
   }
 
   function escapeHtml(str) {
@@ -671,9 +699,15 @@
         </button>`;
       }
       if (job.output_path) {
-        actionsHtml += `<button type="button" class="mini-btn" data-action="open" data-path="${escapeHtml(job.output_path)}" title="Reveal in Explorer">
-          <svg class="ico ico-xs"><use href="#ph-folder-open"/></svg><span>Show</span>
-        </button>`;
+        if (IS_ANDROID) {
+          actionsHtml += `<button type="button" class="mini-btn icon-only" data-action="card-menu" data-id="${job.id}" title="Options" aria-label="Options">
+            <svg class="ico ico-xs"><use href="#ph-dots-six-vertical"/></svg>
+          </button>`;
+        } else {
+          actionsHtml += `<button type="button" class="mini-btn" data-action="open" data-path="${escapeHtml(job.output_path)}" title="Reveal in ${FILE_MANAGER}">
+            <svg class="ico ico-xs"><use href="#ph-folder-open"/></svg><span>Show</span>
+          </button>`;
+        }
       }
       actionsHtml += `<button type="button" class="mini-btn icon-only" data-action="remove" data-id="${job.id}" title="Remove from list" aria-label="Remove">
         <svg class="ico ico-xs"><use href="#ph-x"/></svg>
@@ -897,6 +931,7 @@
   }
 
   function upsertJob(job) {
+    exportJobToAndroidDownloads(job);
     const idx = state.jobs.findIndex((j) => j.id === job.id);
     const isNew = idx < 0;
     if (isNew) state.jobs.unshift(job);
@@ -1468,14 +1503,24 @@
       items.push(`<button type="button" class="ctx-item" data-ctx="play">
         <svg class="ico ico-sm"><use href="#ph-play-fill"/></svg><span>Play / Pause</span>
       </button>`);
-      items.push(`<button type="button" class="ctx-item" data-ctx="copy-file">
-        <svg class="ico ico-sm"><use href="#ph-file-audio"/></svg><span>Copy Audio File (${MOD_KEY}+V)</span>
-      </button>`);
+      if (IS_ANDROID) {
+        items.push(`<button type="button" class="ctx-item" data-ctx="share-file">
+          <svg class="ico ico-sm"><use href="#ph-arrow-square-out"/></svg><span>Share Audio File</span>
+        </button>`);
+      } else {
+        items.push(`<button type="button" class="ctx-item" data-ctx="copy-file">
+          <svg class="ico ico-sm"><use href="#ph-file-audio"/></svg><span>Copy Audio File (${MOD_KEY}+V)</span>
+        </button>`);
+      }
     }
 
-    if (job.output_path) {
+    if (job.output_path && !IS_ANDROID) {
       items.push(`<button type="button" class="ctx-item" data-ctx="open">
         <svg class="ico ico-sm"><use href="#ph-folder-open"/></svg><span>Show in ${FILE_MANAGER}</span>
+      </button>`);
+    } else if (IS_ANDROID) {
+      items.push(`<button type="button" class="ctx-item" data-ctx="open-android-dl">
+        <svg class="ico ico-sm"><use href="#ph-folder-open"/></svg><span>Open Download/BaD</span>
       </button>`);
     }
 
@@ -1537,6 +1582,13 @@
 
     if (act === "play") {
       togglePlayJob(job.id);
+    } else if (act === "share-file") {
+      const p = playablePathFor(job);
+      if (p && window.BaDAndroid) {
+        window.BaDAndroid.shareFile(p);
+      }
+    } else if (act === "open-android-dl") {
+      if (window.BaDAndroid) window.BaDAndroid.openDownloadsFolder();
     } else if (act === "copy-file") {
       const p = playablePathFor(job);
       if (p) {
@@ -1824,6 +1876,13 @@
 
     if (action === "toggle-play") {
       togglePlayJob(btn.dataset.id);
+    } else if (action === "card-menu") {
+      e.stopPropagation();
+      const job = state.jobs.find((j) => j.id === btn.dataset.id);
+      if (job) {
+        const rect = btn.getBoundingClientRect();
+        showCardContextMenu({ preventDefault() {}, clientX: rect.left - 180, clientY: rect.bottom + 6 }, job);
+      }
     } else if (action === "play-track") {
       togglePlayTrackFromJob(btn.dataset.id, Number(btn.dataset.trackIdx));
     } else if (action === "toggle-tracks") {
@@ -1900,6 +1959,11 @@
 
   // Folder & Settings Popover
   btnChooseDir.addEventListener("click", async () => {
+    if (IS_ANDROID) {
+      if (window.BaDAndroid) window.BaDAndroid.openDownloadsFolder();
+      showToast("Saved to Download/BaD/");
+      return;
+    }
     try {
       const selected = await dialog.open({
         directory: true,
@@ -1918,6 +1982,10 @@
   });
 
   btnOpenDir.addEventListener("click", () => {
+    if (IS_ANDROID) {
+      if (window.BaDAndroid) window.BaDAndroid.openDownloadsFolder();
+      return;
+    }
     invoke("open_output_folder", { subfolder: "downloaded" }).catch((err) => showToast(`${err}`));
   });
 
@@ -2124,6 +2192,13 @@
       winSep.classList.add("hidden");
       urlInput.placeholder =
         "Paste one or multiple links — YouTube, SoundCloud, or Bandcamp (Cmd+Enter to start)";
+    } else if (IS_ANDROID) {
+      document.documentElement.classList.add("os-android");
+      winControls.classList.add("hidden");
+      winSep.classList.add("hidden");
+      macControls.classList.add("hidden");
+      urlInput.placeholder =
+        "Paste one or multiple links — YouTube, SoundCloud, or Bandcamp";
     }
 
     await loadIconSprite();

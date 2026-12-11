@@ -1614,6 +1614,7 @@ html, body {
   position: relative;
   height: 34px;
   cursor: pointer;
+  touch-action: none;
 }
 
 .dock-wave-canvas {
@@ -2070,4 +2071,72 @@ html, body {
   .dir-pill { max-width: 130px; }
   .dock-track { width: 145px; }
   .app-shell { padding: 10px 12px 8px; }
+}
+
+/* Native Android Mobile Adaptation */
+.os-android body,
+.os-android .window-frame {
+  background: #f0f2f7;
+  border-radius: 0;
+  border: none;
+}
+.os-android[data-theme="dark"] body,
+.os-android[data-theme="dark"] .window-frame {
+  background: #121318;
+}
+.os-android .titlebar {
+  height: auto;
+  min-height: 50px;
+  padding: calc(env(safe-area-inset-top, 0px) + 6px) 12px 8px 14px;
+}
+.os-android .app-shell {
+  padding-bottom: calc(env(safe-area-inset-bottom, 0px) + 10px);
+}
+.os-android #row-glass-mode,
+.os-android #row-minimize-tray,
+.os-android #btn-import-txt {
+  display: none !important;
+}
+@media (max-width: 600px) {
+  .os-android .dock-main {
+    flex-wrap: wrap;
+    gap: 8px;
+  }
+  .os-android .dock-track {
+    width: auto;
+    flex: 1 1 55%;
+  }
+  .os-android .dock-controls {
+    margin-left: auto;
+  }
+  .os-android .dock-wave-col {
+    order: 3;
+    flex: 1 1 100%;
+    min-width: 100%;
+  }
+  .os-android .popover {
+    width: min(310px, calc(100vw - 24px));
+  }
+  .os-android .composer-footer {
+    gap: 8px;
+  }
+  .os-android .seg-btn {
+    padding: 6px 9px;
+    font-size: 11.4px;
+  }
+  .os-android .primary-btn {
+    height: 36px;
+    padding: 0 16px;
+  }
+  .os-android .queue-controls {
+    width: 100%;
+  }
+  .os-android #queue-search {
+    flex: 1;
+    width: auto;
+  }
+  .os-android .footer {
+    font-size: 10.6px;
+    gap: 6px;
+  }
 }

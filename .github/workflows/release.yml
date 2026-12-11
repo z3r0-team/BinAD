@@ -1,4 +1,4 @@
-name: Release BaD (Windows & macOS)
+name: Release BaD (Windows, macOS & Android)
 
 on:
   push:
@@ -7,9 +7,9 @@ on:
   workflow_dispatch:
     inputs:
       tag:
-        description: "Release tag (e.g. v2.2.0)"
+        description: "Release tag (e.g. v2.3.0)"
         required: true
-        default: "v2.2.0"
+        default: "v2.3.0"
 
 permissions:
   contents: write
@@ -35,6 +35,129 @@ jobs:
       - name: Run unit tests
         working-directory: src-tauri
         run: cargo test --lib -- --nocapture
+
+  build-android:
+    name: Build Android (Universal APK - arm64 & armv7)
+    needs: test
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "17"
+
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: aarch64-linux-android,armv7-linux-androideabi
+
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: src-tauri -> target
+          key: android-universal
+
+      - name: Configure Android SDK & NDK
+        run: |
+          SDK_ROOT="${ANDROID_HOME:-/usr/local/lib/android/sdk}"
+          echo "ANDROID_HOME=$SDK_ROOT" >> $GITHUB_ENV
+          echo "ANDROID_SDK_ROOT=$SDK_ROOT" >> $GITHUB_ENV
+
+          NDK_DIR=$(ls -d "$SDK_ROOT"/ndk/* 2>/dev/null | sort -V | tail -n 1 || true)
+          if [ -z "$NDK_DIR" ]; then
+            yes | "$SDK_ROOT/cmdline-tools/latest/bin/sdkmanager" "ndk;27.2.12479018" "platforms;android-35" "build-tools;35.0.0"
+            NDK_DIR="$SDK_ROOT/ndk/27.2.12479018"
+          fi
+          echo "NDK_HOME=$NDK_DIR" >> $GITHUB_ENV
+          echo "ANDROID_NDK_HOME=$NDK_DIR" >> $GITHUB_ENV
+
+          TOOLCHAIN="$NDK_DIR/toolchains/llvm/prebuilt/linux-x86_64/bin"
+          echo "CC_aarch64_linux_android=$TOOLCHAIN/aarch64-linux-android24-clang" >> $GITHUB_ENV
+          echo "AR_aarch64_linux_android=$TOOLCHAIN/llvm-ar" >> $GITHUB_ENV
+          echo "CARGO_TARGET_AARCH64_LINUX_ANDROID_LINKER=$TOOLCHAIN/aarch64-linux-android24-clang" >> $GITHUB_ENV
+          echo "CC_armv7_linux_androideabi=$TOOLCHAIN/armv7a-linux-androideabi24-clang" >> $GITHUB_ENV
+          echo "AR_armv7_linux_androideabi=$TOOLCHAIN/llvm-ar" >> $GITHUB_ENV
+          echo "CARGO_TARGET_ARMV7_LINUX_ANDROIDEABI_LINKER=$TOOLCHAIN/armv7a-linux-androideabi24-clang" >> $GITHUB_ENV
+          echo "Using NDK: $NDK_DIR"
+
+      - name: Install Tauri CLI v2
+        run: |
+          npm install -g @tauri-apps/cli@2
+          tauri --version
+
+      - name: Initialize Android project and apply BaD Download/BaD bridge
+        run: |
+          tauri android init --ci
+          cp src-tauri/android-patch/MainActivity.kt src-tauri/gen/android/app/src/main/java/com/binnn/bad/MainActivity.kt
+          python3 - << 'PY'
+          import pathlib, re
+
+          manifest_path = pathlib.Path("src-tauri/gen/android/app/src/main/AndroidManifest.xml")
+          xml = manifest_path.read_text(encoding="utf-8")
+
+          if "WRITE_EXTERNAL_STORAGE" not in xml:
+              xml = xml.replace(
+                  '<uses-permission android:name="android.permission.INTERNET" />',
+                  '<uses-permission android:name="android.permission.INTERNET" />\n    <uses-permission android:name="android.permission.WRITE_EXTERNAL_STORAGE" android:maxSdkVersion="28" />'
+              )
+
+          if "usesCleartextTraffic" not in xml:
+              xml = re.sub(
+                  r'<application\b',
+                  '<application android:usesCleartextTraffic="true"',
+                  xml,
+                  count=1
+              )
+
+          manifest_path.write_text(xml, encoding="utf-8")
+          print("Patched AndroidManifest.xml cleanly")
+          PY
+
+      - name: Build Universal Android APK (aarch64 + armv7)
+        run: tauri android build --apk --target aarch64 armv7
+
+      - name: Align & Sign Universal Release APK
+        env:
+          VER: ${{ github.event.inputs.tag || github.ref_name }}
+        run: |
+          CLEAN_VER="${VER#v}"
+          mkdir -p dist-android
+          RAW_APK=$(find src-tauri/gen/android/app/build/outputs/apk -name "*universal*release*.apk" | head -n 1)
+          if [ -z "$RAW_APK" ]; then
+            RAW_APK=$(find src-tauri/gen/android/app/build/outputs/apk -name "*release*.apk" | head -n 1)
+          fi
+          echo "Found built APK: $RAW_APK"
+
+          BT_DIR=$(ls -d "$ANDROID_HOME"/build-tools/* | sort -V | tail -n 1)
+          ALIGNED="/tmp/BaD-aligned.apk"
+          SIGNED="dist-android/BaD_${CLEAN_VER}_universal.apk"
+
+          "$BT_DIR/zipalign" -p -f 4 "$RAW_APK" "$ALIGNED"
+
+          keytool -genkeypair -v \
+            -keystore /tmp/bad-release.jks \
+            -alias bad \
+            -keyalg RSA -keysize 2048 -validity 10000 \
+            -storepass badrelease2026 -keypass badrelease2026 \
+            -dname "CN=BINNN, OU=BaD, O=BaD, L=ID, S=ID, C=ID"
+
+          "$BT_DIR/apksigner" sign \
+            --ks /tmp/bad-release.jks \
+            --ks-key-alias bad \
+            --ks-pass pass:badrelease2026 \
+            --key-pass pass:badrelease2026 \
+            --out "$SIGNED" \
+            "$ALIGNED"
+
+          "$BT_DIR/apksigner" verify --verbose "$SIGNED"
+          ls -lh dist-android/
+
+      - name: Upload Universal Android APK artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: android-universal-apk
+          path: dist-android/*.apk
+          if-no-files-found: error
 
   build-macos:
     name: Build macOS (Apple Silicon & Intel DMG)
@@ -129,7 +252,7 @@ jobs:
 
   publish-release:
     name: Publish GitHub Release
-    needs: [build-macos, build-windows]
+    needs: [build-android, build-macos, build-windows]
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
@@ -152,22 +275,25 @@ jobs:
           TAG: ${{ github.event.inputs.tag || github.ref_name }}
         run: |
           cat << 'EOF' > /tmp/release_notes.md
-          ## BaD (Batch Audio Downloader) — Cross-Platform Release
+          ## BaD (Batch Audio Downloader) — Windows, macOS & Android
 
-          Native Rust + Tauri v2 desktop audio downloader for **YouTube**, **SoundCloud**, and **Bandcamp**, available for **Windows 10/11 (x64)** and **macOS 11+ (Apple Silicon & Intel)**.
+          Native Rust + Tauri v2 audio downloader for **YouTube**, **SoundCloud**, and **Bandcamp**, available for **Windows 10/11 (x64)**, **macOS 11+ (Apple Silicon & Intel)**, and **Android (Universal `arm64-v8a` + `armeabi-v7a`)**.
 
           ### Downloads
           - **Windows 10 / 11 (x64):** `BaD_*_x64_en-US.msi` (+ `Uninstall BaD.cmd`)
-          - **macOS Apple Silicon (M1/M2/M3/M4):** `BaD_*_aarch64.dmg`
+          - **macOS Apple Silicon (M1–M4):** `BaD_*_aarch64.dmg`
           - **macOS Intel (x86_64):** `BaD_*_x64.dmg`
+          - **Android 7+ (Universal arm64 + armv7):** `BaD_*_universal.apk`
 
-          > **macOS Gatekeeper Note (unsigned open-source build):** After dragging `BaD.app` to Applications, if macOS warns that the app is from an unidentified developer, run `xattr -cr /Applications/BaD.app` once in Terminal (or right-click -> Open).
+          > **Android Note:** Downloaded audio files and error logs are saved automatically to `Download/BaD/downloaded/<platform>/` and `Download/BaD/not_downloaded/<platform>/` via Android MediaStore (no invasive storage permissions required on Android 10–15). Enable *Install unknown apps* when installing the `.apk`.
+          >
+          > **macOS Gatekeeper Note:** After dragging `BaD.app` to Applications, if macOS warns about an unidentified developer, run `xattr -cr /Applications/BaD.app` once in Terminal.
 
           ### Highlights
-          - Renamed to **BaD (Batch Audio Downloader)** with native Windows Acrylic & macOS `NSVisualEffectMaterial` frosted glass.
-          - Native macOS UX: traffic-light controls, `Cmd+Enter` / `Cmd+V` shortcuts, `Show in Finder`, `bad-audio://` Range 206 streaming protocol, and macOS file clipboard (`POSIX file`).
+          - Full **Android Universal APK** (`arm64-v8a` + `armeabi-v7a`) with native `MediaStore.Downloads` export to `Download/BaD/`, Android Share Sheet integration, touch-friendly 96-bar waveform scrubbing & Clip Studio, and safe-area edge-to-edge mobile layout.
+          - Native **Windows** Acrylic & **macOS** `NSVisualEffectMaterial` frosted glass with `Clear` / `Balanced` / `Solid` opacity and live OS theme sync.
           - Outputs: `WAV` (16-bit TPDF dither + RIFF `LIST/INFO`), `MP3 128k` (direct pass-through when source is 128k MP3), `MP3 320k` (ID3v2.3 + cover art), and `OGG` (`METADATA_BLOCK_PICTURE`).
-          - Built-in DSP: AVX2 SIMD (x86_64) + scalar ARM64, ITU-R BS.1770-4 / EBU R128 (`-14.0 LUFS`, `-1.0 dBTP`), silence trimmer, `rubato` FFT resampler (`44.1 / 48 kHz`), floating 96-bar HiDPI waveform dock, and interactive Clip & Export studio.
+          - Built-in DSP: AVX2 SIMD (x86_64) + scalar ARM, ITU-R BS.1770-4 / EBU R128 (`-14.0 LUFS`, `-1.0 dBTP`), silence trimmer, `rubato` FFT resampler (`44.1 / 48 kHz`), floating 96-bar HiDPI waveform dock, and interactive Clip & Export studio.
 
           ### SHA-256 Checksums
           ```text

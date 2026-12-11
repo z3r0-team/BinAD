@@ -2,8 +2,11 @@ use reqwest::Client;
 use std::collections::HashMap;
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
+#[cfg(not(any(target_os = "android", target_os = "ios")))]
 use tauri::window::{ProgressBarState, ProgressBarStatus};
-use tauri::{AppHandle, Emitter, Manager};
+#[cfg(not(any(target_os = "android", target_os = "ios")))]
+use tauri::Manager;
+use tauri::{AppHandle, Emitter};
 use tokio::sync::{Mutex, Semaphore};
 use tokio_util::sync::CancellationToken;
 
@@ -84,6 +87,7 @@ impl AppState {
     }
 }
 
+#[cfg(not(any(target_os = "android", target_os = "ios")))]
 pub async fn sync_taskbar_progress(app: &AppHandle, jobs: &[DownloadJob]) {
     let Some(win) = app.get_webview_window("main") else {
         return;
@@ -118,6 +122,9 @@ pub async fn sync_taskbar_progress(app: &AppHandle, jobs: &[DownloadJob]) {
         progress: Some(avg),
     });
 }
+
+#[cfg(any(target_os = "android", target_os = "ios"))]
+pub async fn sync_taskbar_progress(_app: &AppHandle, _jobs: &[DownloadJob]) {}
 
 #[allow(clippy::too_many_arguments)]
 pub fn spawn_download_job(

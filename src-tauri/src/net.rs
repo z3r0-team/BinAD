@@ -54,8 +54,8 @@ where
     // Large known file (>= 24 MiB) -> spill straight to temp file with parallel Range chunking
     if let Some(total) = expected_len {
         if total >= MEMORY_FIRST_LIMIT_BYTES {
-            let temp_path = std::env::temp_dir().join(format!(
-                "binatch_spill_{}.{}",
+            let temp_path = crate::storage::temp_dir_path().join(format!(
+                "bad_spill_{}.{}",
                 uuid::Uuid::new_v4(),
                 ext
             ));
@@ -324,8 +324,8 @@ where
                 Ok(bytes) => {
                     let len = bytes.len() as u64;
                     if spill_file.is_none() && (mem_buf.len() as u64 + len) >= MEMORY_FIRST_LIMIT_BYTES {
-                        let p = std::env::temp_dir().join(format!(
-                            "binatch_spill_{}.{}",
+                        let p = crate::storage::temp_dir_path().join(format!(
+                            "bad_spill_{}.{}",
                             uuid::Uuid::new_v4(),
                             ext
                         ));

@@ -13,6 +13,7 @@ One native Rust binary for YouTube, SoundCloud, and Bandcamp. Zero `yt-dlp`. Zer
 [![Release](https://img.shields.io/github/v/release/z3r0-team/BinAD?style=flat-square&color=0071e3)](https://github.com/z3r0-team/BinAD/releases/latest)
 [![Windows](https://img.shields.io/badge/Windows-10%20%2F%2011%20x64-1f2328?style=flat-square)](https://github.com/z3r0-team/BinAD/releases/latest)
 [![macOS](https://img.shields.io/badge/macOS-11%2B%20Apple%20Silicon%20%26%20Intel-1f2328?style=flat-square)](https://github.com/z3r0-team/BinAD/releases/latest)
+[![Android](https://img.shields.io/badge/Android-7%2B%20Universal%20APK-3ddc84?style=flat-square&logo=android&logoColor=white)](https://github.com/z3r0-team/BinAD/releases/latest)
 [![Rust](https://img.shields.io/badge/Rust-2021-dea584?style=flat-square&logo=rust&logoColor=white)](https://www.rust-lang.org/)
 [![License](https://img.shields.io/github/license/z3r0-team/BinAD?style=flat-square)](LICENSE)
 
@@ -24,12 +25,13 @@ One native Rust binary for YouTube, SoundCloud, and Bandcamp. Zero `yt-dlp`. Zer
 
 ## Why BaD
 
-Most desktop audio downloaders wrap Python, `yt-dlp`, and a 120 MB `ffmpeg` binary behind Electron. **BaD** (`Batch Audio Downloader`) compiles the entire stack—HTTP extraction, parallel HLS/ranged transport, audio decoding, loudness DSP, resampling, encoding, tagging, and a translucent desktop UI—into a single Rust + Tauri v2 executable for **Windows** and **macOS**.
+Most audio downloaders wrap Python, `yt-dlp`, and a 120 MB `ffmpeg` binary behind Electron. **BaD** (`Batch Audio Downloader`) compiles the entire stack—HTTP extraction, parallel HLS/ranged transport, audio decoding, loudness DSP, resampling, encoding, tagging, and UI—into a single Rust + Tauri v2 application for **Windows**, **macOS**, and **Android**.
 
 | Platform | Package | Architectures | Runtime Included |
 | :--- | :--- | :--- | :--- |
 | **Windows 10 / 11** | `.msi` Installer + `.cmd` Uninstaller | `x86_64` | WebView2 Bootstrapper + MSVC CRT |
 | **macOS 11+** | `.dmg` Disk Image | Apple Silicon (`arm64`) & Intel (`x86_64`) | Native WKWebView + `NSVisualEffectView` |
+| **Android 7+** | Universal `.apk` | `arm64-v8a` + `armeabi-v7a` | Native Android WebView + `MediaStore` |
 
 ### Origin & Porting Note
 
@@ -170,13 +172,17 @@ Grab the latest binary from **[Releases](https://github.com/z3r0-team/BinAD/rele
    xattr -cr /Applications/BaD.app
    ```
 
+### Android 7+ (Universal APK — `arm64-v8a` & `armeabi-v7a`)
+1. Download `BaD_<version>_universal.apk` and tap to install (enable **Install unknown apps** if prompted).
+2. Downloaded tracks are exported automatically to **`Download/BaD/downloaded/<platform>/`** (and error logs to **`Download/BaD/not_downloaded/<platform>/`**) via Android `MediaStore`—no invasive storage permissions required on Android 10–15.
+
 ### Runtime Configuration & Logs
 
-| Data | Windows | macOS |
-| :--- | :--- | :--- |
-| **Settings & Cache** | `%APPDATA%\com.binnn.bad\` | `~/Library/Application Support/com.binnn.bad/` |
-| **Downloads** | `Documents\BaD\downloaded\<platform>\` | `~/Documents/BaD/downloaded/<platform>/` |
-| **Error Logs** | `Documents\BaD\not_downloaded\<platform>\` | `~/Documents/BaD/not_downloaded/<platform>/` |
+| Data | Windows | macOS | Android |
+| :--- | :--- | :--- | :--- |
+| **Settings & Cache** | `%APPDATA%\com.binnn.bad\` | `~/Library/Application Support/com.binnn.bad/` | App internal storage |
+| **Downloads** | `Documents\BaD\downloaded\<platform>\` | `~/Documents/BaD/downloaded/<platform>/` | `Download/BaD/downloaded/<platform>/` |
+| **Error Logs** | `Documents\BaD\not_downloaded\<platform>\` | `~/Documents/BaD/not_downloaded/<platform>/` | `Download/BaD/not_downloaded/<platform>/` |
 
 You can optionally drop a custom `clients.json` into the config directory to override YouTube InnerTube client profiles without rebuilding.
 

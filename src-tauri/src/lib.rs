@@ -16,9 +16,13 @@ use chrono::Local;
 use id3::TagLike;
 use std::io::{Read, Seek, SeekFrom};
 use std::path::{Path, PathBuf};
+#[cfg(not(any(target_os = "android", target_os = "ios")))]
 use tauri::menu::{Menu, MenuItem};
+#[cfg(not(any(target_os = "android", target_os = "ios")))]
 use tauri::tray::{MouseButton, MouseButtonState, TrayIconBuilder, TrayIconEvent};
-use tauri::{AppHandle, Emitter, Manager, State, WindowEvent};
+#[cfg(not(any(target_os = "android", target_os = "ios")))]
+use tauri::WindowEvent;
+use tauri::{AppHandle, Emitter, Manager, State};
 use tokio_util::sync::CancellationToken;
 use uuid::Uuid;
 
@@ -27,10 +31,12 @@ use crate::detector::{clean_url, detect_platform, fetch_link_preview, parse_batc
 use crate::downloader::{spawn_download_job, sync_taskbar_progress, AppState};
 use crate::models::{
     AppSettings, ClipExportRequest, DetectedLink, DownloadJob, DuplicateMode, GlassMode, JobStatus,
-    LinkPreview, Platform, QueueRequest, ReconvertRequest, SampleRateMode, ThemeMode,
+    LinkPreview, Platform, QueueRequest, ReconvertRequest, SampleRateMode,
 };
+#[cfg(not(any(target_os = "android", target_os = "ios")))]
+use crate::models::ThemeMode;
 use crate::storage::{
-    load_settings, resolve_output_file, save_history, save_settings,
+    init_app_paths, load_settings, resolve_output_file, save_history, save_settings,
     sweep_stale_temp_and_part_files,
 };
 
@@ -732,7 +738,7 @@ fn format_bug_report(job: DownloadJob) -> String {
 
     let trimmed_err: String = error_text.chars().take(900).collect();
     format!(
-        "BaD v2.2.0\nplatform: {}\nformat: {}\nurl: {}\n```\n{}\n```",
+        "BaD v2.3.0\nplatform: {}\nformat: {}\nurl: {}\n```\n{}\n```",
         job.platform.folder_name(),
         job.format.display_label().to_ascii_lowercase(),
         job.url,
@@ -742,15 +748,19 @@ fn format_bug_report(job: DownloadJob) -> String {
 
 #[tauri::command]
 fn show_window_ready(app: AppHandle) {
+    #[cfg(not(any(target_os = "android", target_os = "ios")))]
     if let Some(w) = app.get_webview_window("main") {
         platform::apply_rounded_corners(&w);
         let _ = w.show();
         let _ = w.set_focus();
     }
+    #[cfg(any(target_os = "android", target_os = "ios"))]
+    let _ = app;
 }
 
 #[tauri::command]
 fn window_minimize(app: AppHandle) {
+    #[cfg(not(any(target_os = "android", target_os = "ios")))]
     if let Some(w) = app.get_webview_window("main") {
         let settings = load_settings();
         if settings.minimize_to_tray {
@@ -759,10 +769,13 @@ fn window_minimize(app: AppHandle) {
             let _ = w.minimize();
         }
     }
+    #[cfg(any(target_os = "android", target_os = "ios"))]
+    let _ = app;
 }
 
 #[tauri::command]
 fn window_toggle_maximize(app: AppHandle) -> bool {
+    #[cfg(not(any(target_os = "android", target_os = "ios")))]
     if let Some(w) = app.get_webview_window("main") {
         let is_max = w.is_maximized().unwrap_or(false);
         if is_max {
@@ -773,6 +786,8 @@ fn window_toggle_maximize(app: AppHandle) -> bool {
             return true;
         }
     }
+    #[cfg(any(target_os = "android", target_os = "ios"))]
+    let _ = app;
     false
 }
 
@@ -782,17 +797,23 @@ async fn graceful_close(app: AppHandle, state: State<'_, AppState>) -> Result<()
     state
         .graceful_shutdown(&PathBuf::from(&settings.output_dir))
         .await;
+    #[cfg(not(any(target_os = "android", target_os = "ios")))]
     if let Some(w) = app.get_webview_window("main") {
         let _ = w.destroy();
     }
+    #[cfg(any(target_os = "android", target_os = "ios"))]
+    let _ = app;
     Ok(())
 }
 
 #[tauri::command]
 fn apply_window_appearance(app: AppHandle, dark: bool, glass_mode: GlassMode) {
+    #[cfg(not(any(target_os = "android", target_os = "ios")))]
     if let Some(win) = app.get_webview_window("main") {
         platform::apply_window_appearance(&win, dark, glass_mode);
     }
+    #[cfg(any(target_os = "android", target_os = "ios"))]
+    let _ = (app, dark, glass_mode);
 }
 
 /// Custom URI scheme `bad-audio://localhost/<base64url-path>` with HTTP Range support
@@ -898,113 +919,130 @@ fn handle_audio_protocol(
 
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
-    let initial_settings = load_settings();
-    sweep_stale_temp_and_part_files(Some(&PathBuf::from(&initial_settings.output_dir)));
+    let mut builder = tauri::Builder::default();
 
-    let app_state = AppState::new();
-    let warm_client = app_state.http_client.clone();
+    #[cfg(not(any(target_os = "android", target_os = "ios")))]
+    {
+        builder = builder
+            .plugin(tauri_plugin_single_instance::init(|app, _args, _cwd| {
+                if let Some(win) = app.get_webview_window("main") {
+                    let _ = win.show();
+                    let _ = win.unminimize();
+                    let _ = win.set_focus();
+                }
+            }))
+            .on_window_event(|window, event| {
+                if let WindowEvent::CloseRequested { .. } = event {
+                    let state = window.state::<AppState>();
+                    let cancels = state.cancels.clone();
+                    let out_dir = PathBuf::from(load_settings().output_dir);
+                    tauri::async_runtime::spawn(async move {
+                        let tokens: Vec<_> = cancels.lock().await.values().cloned().collect();
+                        for t in tokens {
+                            t.cancel();
+                        }
+                        tokio::time::sleep(std::time::Duration::from_millis(80)).await;
+                        sweep_stale_temp_and_part_files(Some(&out_dir));
+                    });
+                }
+            });
+    }
 
-    tauri::Builder::default()
-        .plugin(tauri_plugin_single_instance::init(|app, _args, _cwd| {
-            if let Some(win) = app.get_webview_window("main") {
-                let _ = win.show();
-                let _ = win.unminimize();
-                let _ = win.set_focus();
-            }
-        }))
+    builder
         .plugin(tauri_plugin_dialog::init())
         .plugin(tauri_plugin_opener::init())
         .register_uri_scheme_protocol("bad-audio", |_ctx, req| handle_audio_protocol(req))
-        .manage(app_state)
-        .on_window_event(|window, event| {
-            if let WindowEvent::CloseRequested { .. } = event {
-                let state = window.state::<AppState>();
-                let cancels = state.cancels.clone();
-                let out_dir = PathBuf::from(load_settings().output_dir);
-                tauri::async_runtime::spawn(async move {
-                    let tokens: Vec<_> = cancels.lock().await.values().cloned().collect();
-                    for t in tokens {
-                        t.cancel();
-                    }
-                    tokio::time::sleep(std::time::Duration::from_millis(80)).await;
-                    sweep_stale_temp_and_part_files(Some(&out_dir));
-                });
-            }
-        })
-        .setup(move |app| {
+        .setup(|app| {
+            // Initialize platform-safe writable paths FIRST (essential on Android!)
+            init_app_paths(
+                app.path().app_config_dir().ok(),
+                app.path().app_cache_dir().ok(),
+                app.path().download_dir().ok(),
+            );
+
             let settings = load_settings();
-            if let Some(win) = app.get_webview_window("main") {
-                let dark = matches!(settings.theme_mode, ThemeMode::Dark);
-                platform::apply_window_appearance(&win, dark, settings.glass_mode);
+            sweep_stale_temp_and_part_files(Some(&PathBuf::from(&settings.output_dir)));
 
-                // Safety fallback: ensure window always becomes visible even if frontend init is delayed
-                let win_fallback = win.clone();
-                tauri::async_runtime::spawn(async move {
-                    tokio::time::sleep(std::time::Duration::from_millis(1800)).await;
-                    if !win_fallback.is_visible().unwrap_or(true) {
-                        let _ = win_fallback.show();
-                    }
-                });
-            }
+            let app_state = AppState::new();
+            let warm_client = app_state.http_client.clone();
+            app.manage(app_state);
 
-            // Non-blocking background pre-warm for YouTube visitorData & SoundCloud client_id
-            let c1 = warm_client.clone();
-            tauri::async_runtime::spawn(async move {
-                tokio::join!(
-                    youtube::warm_visitor_data(&c1),
-                    soundcloud::warm_client_id(&c1)
-                );
-            });
-
-            // Build native system tray menu
-            if let Ok(show_item) =
-                MenuItem::with_id(app, "show", "Open BaD", true, None::<&str>)
+            #[cfg(not(any(target_os = "android", target_os = "ios")))]
             {
-                if let (Ok(open_dl), Ok(quit_item)) = (
-                    MenuItem::with_id(app, "open_dir", "Open Output Folder", true, None::<&str>),
-                    MenuItem::with_id(app, "quit", "Quit", true, None::<&str>),
-                ) {
-                    if let Ok(menu) = Menu::with_items(app, &[&show_item, &open_dl, &quit_item]) {
-                        let mut tray_builder = TrayIconBuilder::new()
-                            .menu(&menu)
-                            .tooltip("BaD — Batch Audio Downloader")
-                            .on_menu_event(|app, event| match event.id.as_ref() {
-                                "show" => {
-                                    if let Some(w) = app.get_webview_window("main") {
-                                        let _ = w.show();
-                                        let _ = w.unminimize();
-                                        let _ = w.set_focus();
-                                    }
-                                }
-                                "open_dir" => {
-                                    let _ = open_output_folder(Some("downloaded".to_string()));
-                                }
-                                "quit" => {
-                                    app.exit(0);
-                                }
-                                _ => {}
-                            })
-                            .on_tray_icon_event(|tray, event| {
-                                if let TrayIconEvent::Click {
-                                    button: MouseButton::Left,
-                                    button_state: MouseButtonState::Up,
-                                    ..
-                                } = event
-                                {
-                                    if let Some(w) = tray.app_handle().get_webview_window("main") {
-                                        let _ = w.show();
-                                        let _ = w.unminimize();
-                                        let _ = w.set_focus();
-                                    }
-                                }
-                            });
-                        if let Some(icon) = app.default_window_icon() {
-                            tray_builder = tray_builder.icon(icon.clone());
+                if let Some(win) = app.get_webview_window("main") {
+                    let dark = matches!(settings.theme_mode, ThemeMode::Dark);
+                    platform::apply_window_appearance(&win, dark, settings.glass_mode);
+
+                    let win_fallback = win.clone();
+                    tauri::async_runtime::spawn(async move {
+                        tokio::time::sleep(std::time::Duration::from_millis(1800)).await;
+                        if !win_fallback.is_visible().unwrap_or(true) {
+                            let _ = win_fallback.show();
                         }
-                        let _ = tray_builder.build(app);
+                    });
+                }
+
+                // Build native system tray menu
+                if let Ok(show_item) =
+                    MenuItem::with_id(app, "show", "Open BaD", true, None::<&str>)
+                {
+                    if let (Ok(open_dl), Ok(quit_item)) = (
+                        MenuItem::with_id(app, "open_dir", "Open Output Folder", true, None::<&str>),
+                        MenuItem::with_id(app, "quit", "Quit", true, None::<&str>),
+                    ) {
+                        if let Ok(menu) = Menu::with_items(app, &[&show_item, &open_dl, &quit_item])
+                        {
+                            let mut tray_builder = TrayIconBuilder::new()
+                                .menu(&menu)
+                                .tooltip("BaD — Batch Audio Downloader")
+                                .on_menu_event(|app, event| match event.id.as_ref() {
+                                    "show" => {
+                                        if let Some(w) = app.get_webview_window("main") {
+                                            let _ = w.show();
+                                            let _ = w.unminimize();
+                                            let _ = w.set_focus();
+                                        }
+                                    }
+                                    "open_dir" => {
+                                        let _ = open_output_folder(Some("downloaded".to_string()));
+                                    }
+                                    "quit" => {
+                                        app.exit(0);
+                                    }
+                                    _ => {}
+                                })
+                                .on_tray_icon_event(|tray, event| {
+                                    if let TrayIconEvent::Click {
+                                        button: MouseButton::Left,
+                                        button_state: MouseButtonState::Up,
+                                        ..
+                                    } = event
+                                    {
+                                        if let Some(w) =
+                                            tray.app_handle().get_webview_window("main")
+                                        {
+                                            let _ = w.show();
+                                            let _ = w.unminimize();
+                                            let _ = w.set_focus();
+                                        }
+                                    }
+                                });
+                            if let Some(icon) = app.default_window_icon() {
+                                tray_builder = tray_builder.icon(icon.clone());
+                            }
+                            let _ = tray_builder.build(app);
+                        }
                     }
                 }
             }
+
+            // Non-blocking background pre-warm for YouTube visitorData & SoundCloud client_id
+            tauri::async_runtime::spawn(async move {
+                tokio::join!(
+                    youtube::warm_visitor_data(&warm_client),
+                    soundcloud::warm_client_id(&warm_client)
+                );
+            });
 
             Ok(())
         })

@@ -2,7 +2,7 @@
 <html lang="en" data-glass="clear">
 <head>
   <meta charset="UTF-8" />
-  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
   <title>BaD — Batch Audio Downloader</title>
   <link rel="stylesheet" href="styles.css" />
 </head>
@@ -56,10 +56,10 @@
           <div id="settings-popover" class="popover hidden" role="dialog" aria-label="Preferences">
             <div class="popover-head">
               <span class="popover-title">Preferences</span>
-              <span class="version-tag">v2.2.0</span>
+              <span class="version-tag">v2.3.0</span>
             </div>
 
-            <div class="setting-row">
+            <div id="row-glass-mode" class="setting-row">
               <span class="setting-label">Glass opacity</span>
               <div class="mini-seg" id="seg-glass">
                 <button type="button" class="mini-seg-btn" data-val="clear">Clear</button>
@@ -148,7 +148,7 @@
               <input id="opt-clipboard" type="checkbox" class="switch" />
             </label>
 
-            <label class="toggle-row">
+            <label id="row-minimize-tray" class="toggle-row">
               <div class="toggle-text">
                 <span class="setting-label">Minimize to tray</span>
                 <span class="setting-hint">Keep batch running in background</span>
