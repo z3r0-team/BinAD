@@ -37,42 +37,44 @@ jobs:
         run: cargo test --lib -- --nocapture
 
   build-macos:
-    name: Build macOS (${{ matrix.arch }})
+    name: Build macOS (Apple Silicon & Intel DMG)
     needs: test
     runs-on: macos-latest
-    strategy:
-      fail-fast: false
-      matrix:
-        include:
-          - target: aarch64-apple-darwin
-            arch: apple-silicon
-          - target: x86_64-apple-darwin
-            arch: intel
     steps:
       - uses: actions/checkout@v4
 
       - uses: dtolnay/rust-toolchain@stable
         with:
-          targets: ${{ matrix.target }}
+          targets: aarch64-apple-darwin,x86_64-apple-darwin
 
       - uses: Swatinem/rust-cache@v2
         with:
           workspaces: src-tauri -> target
-          key: macos-${{ matrix.arch }}
+          key: macos-universal
 
-      - name: Install Tauri CLI
-        uses: taiki-e/install-action@v2
-        with:
-          tool: cargo-tauri
+      - name: Install Tauri CLI v2
+        run: |
+          npm install -g @tauri-apps/cli@2
+          tauri --version
 
-      - name: Build macOS DMG (${{ matrix.target }})
-        run: cargo tauri build --target ${{ matrix.target }} --bundles dmg
+      - name: Build macOS Apple Silicon DMG (aarch64)
+        run: tauri build --target aarch64-apple-darwin --bundles dmg
 
-      - name: Upload macOS DMG artifact
+      - name: Build macOS Intel DMG (x86_64)
+        run: tauri build --target x86_64-apple-darwin --bundles dmg
+
+      - name: Stage macOS DMG artifacts
+        run: |
+          mkdir -p dist-macos
+          cp src-tauri/target/aarch64-apple-darwin/release/bundle/dmg/*.dmg dist-macos/
+          cp src-tauri/target/x86_64-apple-darwin/release/bundle/dmg/*.dmg dist-macos/
+          ls -lh dist-macos/
+
+      - name: Upload macOS DMG artifacts
         uses: actions/upload-artifact@v4
         with:
-          name: macos-${{ matrix.arch }}
-          path: src-tauri/target/${{ matrix.target }}/release/bundle/dmg/*.dmg
+          name: macos-dmgs
+          path: dist-macos/*.dmg
           if-no-files-found: error
 
   build-windows:
@@ -89,10 +91,11 @@ jobs:
           workspaces: src-tauri -> target
           key: windows-x64
 
-      - name: Install Tauri CLI
-        uses: taiki-e/install-action@v2
-        with:
-          tool: cargo-tauri
+      - name: Install Tauri CLI v2
+        shell: pwsh
+        run: |
+          npm install -g @tauri-apps/cli@2
+          tauri --version
 
       - name: Bundle MSVC CRT runtime DLLs
         shell: pwsh
@@ -106,7 +109,8 @@ jobs:
           Get-ChildItem 'src-tauri\redist'
 
       - name: Build Windows MSI
-        run: cargo tauri build --bundles msi
+        shell: pwsh
+        run: tauri build --bundles msi
 
       - name: Stage Windows artifacts
         shell: pwsh
@@ -150,7 +154,7 @@ jobs:
           cat << 'EOF' > /tmp/release_notes.md
           ## BaD (Batch Audio Downloader) — Cross-Platform Release
 
-          Native Rust + Tauri v2 desktop audio downloader for **YouTube**, **SoundCloud**, and **Bandcamp**, now available for **Windows 10/11 (x64)** and **macOS 11+ (Apple Silicon & Intel)**.
+          Native Rust + Tauri v2 desktop audio downloader for **YouTube**, **SoundCloud**, and **Bandcamp**, available for **Windows 10/11 (x64)** and **macOS 11+ (Apple Silicon & Intel)**.
 
           ### Downloads
           - **Windows 10 / 11 (x64):** `BaD_*_x64_en-US.msi` (+ `Uninstall BaD.cmd`)
