@@ -1,5 +1,9 @@
 <div align="center">
 
+<img src="docs/assets/banner.jpg" alt="B(IN)ATCH AUDIO DOWNLOADER" width="100%" />
+
+<br />
+
 # BinAD
 
 **B(IN)ATCH AUDIO DOWNLOADER**
@@ -11,7 +15,7 @@ Standalone Rust + Tauri v2 desktop audio downloader for YouTube, SoundCloud, and
 [![Rust](https://img.shields.io/badge/rust-2021-dea584?style=flat-square&logo=rust&logoColor=white)](https://www.rust-lang.org/)
 [![License](https://img.shields.io/github/license/z3r0-team/BinAD?style=flat-square)](LICENSE)
 
-[Download MSI (v2.1.0)](https://github.com/z3r0-team/BinAD/releases/latest) &nbsp;&middot;&nbsp; [Architecture](#architecture) &nbsp;&middot;&nbsp; [Build from Source](#build-from-source) &nbsp;&middot;&nbsp; [Credits](#credits--attribution)
+[Download MSI (v2.1.0)](https://github.com/z3r0-team/BinAD/releases/latest) &nbsp;&middot;&nbsp; [Interface](#interface) &nbsp;&middot;&nbsp; [Architecture](#architecture) &nbsp;&middot;&nbsp; [Build from Source](#build-from-source) &nbsp;&middot;&nbsp; [Credits](#credits--attribution)
 
 </div>
 
@@ -24,6 +28,24 @@ Standalone Rust + Tauri v2 desktop audio downloader for YouTube, SoundCloud, and
 ### Origin & Porting Note
 
 The extractor behavior and protocol workflows in this project originate from **[yt-dlp/yt-dlp](https://github.com/yt-dlp/yt-dlp)** and were ported into a native Rust codebase using **[erkamyaman/rust-anything](https://github.com/erkamyaman/rust-anything)**, then extended with dedicated SoundCloud and Bandcamp extractors, an in-process audio/DSP pipeline, and a Tauri v2 desktop interface.
+
+---
+
+## Interface
+
+<p align="center">
+  <img src="docs/assets/preview-light.png" alt="BinAD Light Mode — Batch Queue and Floating 96-Bar Waveform Player" width="880" />
+  <br />
+  <sub><strong>Light Acrylic Glass</strong> — batch download progress, loudness metadata, and floating 96-bar HiDPI canvas waveform dock.</sub>
+</p>
+
+<br />
+
+<p align="center">
+  <img src="docs/assets/preview-dark.png" alt="BinAD Dark Mode — Interactive Waveform Clip & Export Studio" width="880" />
+  <br />
+  <sub><strong>Dark Acrylic Glass</strong> — interactive Clip &amp; Export Studio with draggable Start/End waveform trim handles.</sub>
+</p>
 
 ---
 
